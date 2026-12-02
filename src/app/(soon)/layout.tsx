@@ -1,12 +1,9 @@
 import type { ReactNode } from "react";
-import { EnterToggle } from "@/components/EnterToggle";
 
-/** Coming-soon pages, unchanged, with one switch to enter the Maison website. */
+/**
+ * Coming-soon pages. The "Enter the Maison" switch (components/EnterToggle) is hidden while the
+ * coming-soon link is public; add <EnterToggle /> back here to show it again.
+ */
 export default function SoonLayout({ children }: { children: ReactNode }) {
-  return (
-    <>
-      {children}
-      <EnterToggle />
-    </>
-  );
+  return <>{children}</>;
 }
