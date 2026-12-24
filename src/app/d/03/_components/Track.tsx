@@ -25,14 +25,16 @@ export function Track() {
   const [id, setId] = useState(params.get("o") ?? "");
   const [contact, setContact] = useState("");
   const [found, setFound] = useState<Found>(null);
+  const [looking, setLooking] = useState(false);
   const [err, setErr] = useState<{ id?: string; contact?: string }>({});
   const o = params.get("o");
   // ?o= naming the visitor's own order opens it straight away
   const direct = !found && o ? mine.find((x) => x.id === o.trim().toUpperCase()) : undefined;
   const shown: Found = found ?? (direct ? { order: direct, own: true } : null);
 
-  const look = (e?: FormEvent, forced?: { id: string; contact: string }) => {
+  const look = async (e?: FormEvent, forced?: { id: string; contact: string }) => {
     e?.preventDefault();
+    if (looking) return;
     const q = forced ?? { id, contact };
     const next: { id?: string; contact?: string } = {};
     if (!q.id.trim()) next.id = "Please enter the order number, for example SM-2611-0412.";
@@ -40,7 +42,9 @@ export function Track() {
     setErr(next);
     if (next.id || next.contact) return;
     const own = mine.find((x) => x.id === q.id.trim().toUpperCase());
-    const hit = own && (own.email === q.contact.trim().toLowerCase() || own.phone.endsWith(q.contact.replace(/\D/g, "").slice(-10))) ? own : findOrder(q.id, q.contact);
+    setLooking(true);
+    const hit = own && (own.email === q.contact.trim().toLowerCase() || own.phone.endsWith(q.contact.replace(/\D/g, "").slice(-10))) ? own : await findOrder(q.id, q.contact);
+    setLooking(false);
     setFound(hit ? { order: hit, own: Boolean(own && hit.userId === own.userId && hit.id === own.id) } : "missing");
   };
 
@@ -72,7 +76,7 @@ export function Track() {
             {(a) => <input {...a} name="email" autoComplete="email" value={contact} onChange={(e) => setContact(e.target.value)} className="s3-input" />}
           </Field>
           <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className="s3-btn s3-btn-dark">
+            <button type="submit" className="s3-btn s3-btn-dark" disabled={looking}>
               <span className="s3-bead s3-btn-bead" aria-hidden />
               Track the order
             </button>

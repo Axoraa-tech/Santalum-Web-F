@@ -189,21 +189,25 @@ function Orders({ orders }: { orders: Order[] }) {
 const STATUS: Record<NonNullable<Order["status"]>, { label: string; line: string }> = {
   cancelled: { label: "Cancelled", line: "Cancelled before it shipped. Nothing was charged in this preview." },
   "return-requested": { label: "Return requested", line: "The workshop will write within a working day to arrange a collection." },
+  returned: { label: "Returned", line: "The return has been received. The workshop will write about the refund." },
 };
 
 function OrderRow({ o, now }: { o: Order; now: number | null }) {
   const [mode, setMode] = useState<"cancel" | "return" | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const t = trackingFor(o, now ?? o.placedAt);
   const stage = t.stages[t.current];
   const status = o.status ? STATUS[o.status] : null;
   const cancellable = now !== null && canCancel(o, now);
   const returnable = now !== null && canReturn(o, now);
 
-  const confirm = () => {
-    if (now === null) return;
-    const err = mode === "cancel" ? cancelOrder(o.id, now) : requestReturn(o.id, reason, now);
+  const confirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    const err = await (mode === "cancel" ? cancelOrder(o.id) : requestReturn(o.id, reason));
+    setBusy(false);
     if (err) return setError(err);
     setMode(null);
     setError(null);
@@ -268,7 +272,7 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Pill size="sm" onClick={confirm}>
+                <Pill size="sm" onClick={confirm} disabled={busy}>
                   {mode === "cancel" ? "Yes, cancel the order" : "Send the return request"}
                 </Pill>
                 <Pill

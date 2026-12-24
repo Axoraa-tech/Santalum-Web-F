@@ -116,8 +116,10 @@ function Lookup({ onFound, onMissing }: { onFound: (o: Order) => void; onMissing
   const [id, setId] = useState("");
   const [contact, setContact] = useState("");
   const [err, setErr] = useState<{ id?: string | null; contact?: string | null }>({});
+  const [looking, setLooking] = useState(false);
 
-  const look = (oid: string, c: string) => {
+  const look = async (oid: string, c: string) => {
+    if (looking) return;
     const next = {
       id: oid.trim() ? null : "Please enter the order number.",
       contact: c.trim() ? null : "Please enter the email or phone on the order.",
@@ -127,7 +129,9 @@ function Lookup({ onFound, onMissing }: { onFound: (o: Order) => void; onMissing
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
-    const o = findOrder(oid, c);
+    setLooking(true);
+    const o = await findOrder(oid, c);
+    setLooking(false);
     if (o) onFound(o);
     else onMissing();
   };
@@ -162,7 +166,7 @@ function Lookup({ onFound, onMissing }: { onFound: (o: Order) => void; onMissing
         error={err.contact}
       />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-        <button type="submit" className={s.btn}>
+        <button type="submit" className={s.btn} disabled={looking}>
           Track
         </button>
         <button type="button" onClick={example} className={s.link}>

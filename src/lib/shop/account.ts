@@ -1,13 +1,13 @@
-import { useMemo } from "react";
+import { api } from "../api";
 import { createStore } from "./store";
 
 /**
- * Customer accounts: sign up, sign in, profile, saved addresses and the wishlist.
+ * Customer accounts: sign up, sign in, profile, saved addresses and the wishlist, backed by the
+ * Santalum-B API. The session is an httpOnly cookie; the signed-in customer is cached in this
+ * browser so pages render at once, and refreshed from the API on every page load.
  *
- * PREVIEW ONLY. Until the Santalum-B backend exists, accounts live in this browser's localStorage,
- * with passwords stored as salted SHA-256 hashes. This lets every design show the real flows
- * (sign up → checkout → orders → tracking) but it is not authentication. Replace these functions
- * with API calls when the backend is ready; the signatures are written to make that swap easy.
+ * Profile, address and wishlist changes apply to the cache at once and are then sent to the API;
+ * the API's answer replaces the cache, so the server always wins.
  */
 
 export type Address = {
@@ -34,33 +34,35 @@ export type User = {
   newsletter: boolean;
 };
 
-type StoredUser = User & { salt: string; hash: string };
-
-const users = createStore<StoredUser[]>("santalum-users", [], (r) => (Array.isArray(r) ? (r as StoredUser[]) : []));
-const session = createStore<{ userId: string } | null>("santalum-session", null);
+const me = createStore<User | null>("santalum-me", null, (r) => (r && typeof r === "object" ? (r as User) : null));
 const guestWishlist = createStore<string[]>("santalum-wishlist", [], (r) => (Array.isArray(r) ? (r as string[]) : []));
 
-const strip = (u: StoredUser): User => ({
-  id: u.id,
-  name: u.name,
-  email: u.email,
-  phone: u.phone,
-  createdAt: u.createdAt,
-  addresses: u.addresses,
-  wishlist: u.wishlist,
-  newsletter: u.newsletter,
-});
+type UserResponse = { user: User };
 
-function uid(prefix: string) {
-  const a = new Uint32Array(2);
-  crypto.getRandomValues(a);
-  return prefix + a[0].toString(36) + a[1].toString(36);
+/* Refresh the cached customer from the API once per page load. */
+let refreshed = false;
+function refresh() {
+  if (refreshed || typeof window === "undefined") return;
+  refreshed = true;
+  void api<UserResponse>("GET", "/v1/me").then((r) => {
+    if (r.ok) me.set(r.data.user);
+    else if (r.error.status === 401) me.set(null);
+  });
 }
 
-async function hashPassword(password: string, salt: string) {
-  const data = new TextEncoder().encode(`${salt}:${password}`);
-  const buf = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+/* Changes go to the API one at a time, in order, and each answer replaces the cache. */
+let queue: Promise<unknown> = Promise.resolve();
+function send(method: string, path: string, body?: unknown) {
+  queue = queue.then(async () => {
+    const r = await api<UserResponse>(method, path, body);
+    if (r.ok && r.data?.user) me.set(r.data.user);
+    else if (!r.ok && r.error.status === 401) me.set(null);
+    else if (!r.ok) {
+      refreshed = false;
+      refresh(); // put the cache back to what the server has
+    }
+  });
+  return queue;
 }
 
 /* ---------- validation, shared so every form says the same thing ---------- */
@@ -75,94 +77,101 @@ export const validate = {
 export type Result = { ok: true; user: User } | { ok: false; error: string; field?: "name" | "email" | "phone" | "password" };
 
 /* ---------- session ---------- */
-function currentStored(): StoredUser | undefined {
-  const s = session.get();
-  return s ? users.get().find((u) => u.id === s.userId) : undefined;
-}
 
 /** The signed-in customer, or null. Always null during server render and hydration. */
 export function useUser(): User | null {
-  const s = session.use();
-  const all = users.use();
-  return useMemo(() => {
-    const u = s ? all.find((x) => x.id === s.userId) : undefined;
-    return u ? strip(u) : null;
-  }, [s, all]);
+  refresh();
+  return me.use();
 }
 
 export function getUser(): User | null {
-  const u = currentStored();
-  return u ? strip(u) : null;
+  refresh();
+  return me.get();
+}
+
+type FieldName = "name" | "email" | "phone" | "password";
+const asField = (f?: string): FieldName | undefined => (f === "name" || f === "email" || f === "phone" || f === "password" ? f : undefined);
+
+/** After sign-in: save anything put on the wishlist while signed out. */
+async function mergeGuestWishlist(user: User): Promise<User> {
+  const extra = guestWishlist.get().filter((slug) => !user.wishlist.includes(slug));
+  guestWishlist.set([]);
+  let u = user;
+  for (const slug of extra) {
+    const r = await api<UserResponse>("PUT", `/v1/me/wishlist/${encodeURIComponent(slug)}`);
+    if (r.ok) u = r.data.user;
+  }
+  return u;
 }
 
 export async function signUp(input: { name: string; email: string; phone: string; password: string; newsletter?: boolean }): Promise<Result> {
-  const email = input.email.trim().toLowerCase();
   for (const f of ["name", "email", "phone", "password"] as const) {
     const err = validate[f](input[f]);
     if (err) return { ok: false, error: err, field: f };
   }
-  if (users.get().some((u) => u.email === email)) return { ok: false, error: "An account with this email already exists. Sign in instead.", field: "email" };
-  const salt = uid("s");
-  const user: StoredUser = {
-    id: uid("u"),
+  const r = await api<UserResponse>("POST", "/v1/auth/signup", {
     name: input.name.trim(),
-    email,
+    email: input.email.trim().toLowerCase(),
     phone: input.phone.replace(/\s/g, ""),
-    createdAt: Date.now(),
-    addresses: [],
-    wishlist: [...guestWishlist.get()],
+    password: input.password,
     newsletter: !!input.newsletter,
-    salt,
-    hash: await hashPassword(input.password, salt),
-  };
-  users.set((all) => [...all, user]);
-  session.set({ userId: user.id });
-  guestWishlist.set([]);
-  return { ok: true, user: strip(user) };
+  });
+  if (!r.ok) return { ok: false, error: r.error.message, field: asField(r.error.field) };
+  const user = await mergeGuestWishlist(r.data.user);
+  me.set(user);
+  refreshed = true;
+  return { ok: true, user };
 }
 
 export async function signIn(input: { email: string; password: string }): Promise<Result> {
-  const email = input.email.trim().toLowerCase();
-  const u = users.get().find((x) => x.email === email);
-  if (!u || (await hashPassword(input.password, u.salt)) !== u.hash) return { ok: false, error: "That email and password don't match." };
-  // carry over anything saved while signed out
-  const merged = Array.from(new Set([...u.wishlist, ...guestWishlist.get()]));
-  users.set((all) => all.map((x) => (x.id === u.id ? { ...x, wishlist: merged } : x)));
-  guestWishlist.set([]);
-  session.set({ userId: u.id });
-  return { ok: true, user: strip({ ...u, wishlist: merged }) };
+  const r = await api<UserResponse>("POST", "/v1/auth/signin", { email: input.email.trim().toLowerCase(), password: input.password });
+  if (!r.ok) return { ok: false, error: r.error.message, field: asField(r.error.field) };
+  const user = await mergeGuestWishlist(r.data.user);
+  me.set(user);
+  refreshed = true;
+  return { ok: true, user };
 }
 
 export function signOut() {
-  session.set(null);
+  me.set(null);
+  void api("POST", "/v1/auth/signout");
 }
 
-function patchUser(fn: (u: StoredUser) => StoredUser) {
-  const s = session.get();
-  if (!s) return;
-  users.set((all) => all.map((u) => (u.id === s.userId ? fn(u) : u)));
+function patchCached(fn: (u: User) => User) {
+  const u = me.get();
+  if (u) me.set(fn(u));
 }
 
 export function updateProfile(patch: Partial<Pick<User, "name" | "phone" | "newsletter">>) {
-  patchUser((u) => ({ ...u, ...patch }));
+  patchCached((u) => ({ ...u, ...patch }));
+  void send("PATCH", "/v1/me", patch);
 }
 
+/**
+ * Saves an address and returns it at once. A new address gets its final id here (a UUID the
+ * API keeps), so the id a page holds on to stays valid after the API answers.
+ */
 export function saveAddress(a: Omit<Address, "id"> & { id?: string }): Address {
-  const addr: Address = { ...a, id: a.id ?? uid("a") };
-  patchUser((u) => {
+  const u = me.get();
+  const isNew = !a.id || !u?.addresses.some((x) => x.id === a.id);
+  const addr: Address = { ...a, id: a.id ?? crypto.randomUUID() };
+  patchCached((u) => {
     let list = u.addresses.some((x) => x.id === addr.id) ? u.addresses.map((x) => (x.id === addr.id ? addr : x)) : [...u.addresses, addr];
     if (addr.isDefault || list.length === 1) list = list.map((x) => ({ ...x, isDefault: x.id === addr.id }));
     return { ...u, addresses: list };
   });
+  const body = { id: addr.id, label: addr.label, name: addr.name, phone: addr.phone, line1: addr.line1, line2: addr.line2 ?? "", city: addr.city, state: addr.state, pin: addr.pin, isDefault: !!addr.isDefault };
+  void send(isNew ? "POST" : "PUT", isNew ? "/v1/me/addresses" : `/v1/me/addresses/${addr.id}`, body);
   return addr;
 }
 
 export function removeAddress(id: string) {
-  patchUser((u) => {
+  patchCached((u) => {
     const list = u.addresses.filter((x) => x.id !== id);
     if (list.length && !list.some((x) => x.isDefault)) list[0] = { ...list[0], isDefault: true };
     return { ...u, addresses: list };
   });
+  void send("DELETE", `/v1/me/addresses/${id}`);
 }
 
 /* ---------- wishlist: works signed in or out ---------- */
@@ -173,8 +182,14 @@ export function useWishlist(): string[] {
 }
 
 export function toggleWishlist(slug: string) {
-  if (session.get()) patchUser((u) => ({ ...u, wishlist: u.wishlist.includes(slug) ? u.wishlist.filter((s) => s !== slug) : [...u.wishlist, slug] }));
-  else guestWishlist.set((w) => (w.includes(slug) ? w.filter((s) => s !== slug) : [...w, slug]));
+  const u = me.get();
+  if (!u) {
+    guestWishlist.set((w) => (w.includes(slug) ? w.filter((s) => s !== slug) : [...w, slug]));
+    return;
+  }
+  const has = u.wishlist.includes(slug);
+  patchCached((x) => ({ ...x, wishlist: has ? x.wishlist.filter((s) => s !== slug) : [...x.wishlist, slug] }));
+  void send(has ? "DELETE" : "PUT", `/v1/me/wishlist/${encodeURIComponent(slug)}`);
 }
 
 /** Indian states and union territories, for address forms. */

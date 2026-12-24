@@ -190,6 +190,7 @@ function OrderTicket({ o }: { o: Order }) {
   const [mode, setMode] = useState<"idle" | "cancel" | "return">("idle");
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const stamp = statusStamp(o);
   const count = o.lines.reduce((n, l) => n + l.qty, 0);
 
@@ -222,8 +223,11 @@ function OrderTicket({ o }: { o: Order }) {
             <button
               type="button"
               className={s.btn}
-              onClick={() => {
-                const e = cancelOrder(o.id, Date.now());
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                const e = await cancelOrder(o.id);
+                setBusy(false);
                 setErr(e);
                 if (!e) setMode("idle");
               }}
@@ -238,9 +242,12 @@ function OrderTicket({ o }: { o: Order }) {
         {mode === "return" && (
           <form
             className="mt-4 grid max-w-[34rem] gap-4 border-l-2 border-(--accent) pl-4"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              const er = requestReturn(o.id, reason, Date.now());
+              if (busy) return;
+              setBusy(true);
+              const er = await requestReturn(o.id, reason);
+              setBusy(false);
               setErr(er);
               if (!er) setMode("idle");
             }}
@@ -250,7 +257,7 @@ function OrderTicket({ o }: { o: Order }) {
               <span>Why is it coming back?</span>
             </label>
             <div className="flex flex-wrap items-center gap-4">
-              <button type="submit" className={s.btn}>
+              <button type="submit" className={s.btn} disabled={busy}>
                 Request the return
               </button>
               <button type="button" className={s.link} onClick={() => setMode("idle")}>

@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { Photo } from "@/components/Photo";
 import { signOut, useUser, type Address } from "@/lib/shop/account";
 import { bag, bagSummary, DELIVERY, useBag, type BagItem, type DeliveryId } from "@/lib/shop/bag";
-import { applyCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
+import { applyCoupon, checkCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR, productsFor } from "@/lib/shop/products";
 import { useHydrated } from "@/lib/shop/store";
 import { useWood } from "@/lib/wood";
@@ -46,6 +46,8 @@ export function CheckoutBento() {
   const [code, setCode] = useState("");
   const [coupon, setCoupon] = useState<string | null>(null);
   const [codeErr, setCodeErr] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [placing, setPlacing] = useState(false);
 
   if (!hydrated) return <div className={cx(s.checkout, "min-h-[70svh]")} aria-busy="true" />;
   if (placed) return <Confirmation o={placed} />;
@@ -59,9 +61,12 @@ export function CheckoutBento() {
   const chosen: Address | undefined =
     (addrId === "once" ? (once ?? undefined) : undefined) ?? addresses.find((a) => a.id === addrId) ?? addresses.find((a) => a.isDefault) ?? addresses[0];
   const codBlocked = total >= 10000;
-  const tryCode = (e: React.FormEvent) => {
+  const tryCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = applyCoupon(code, subtotal);
+    if (checking) return;
+    setChecking(true);
+    const r = await checkCoupon(code, subtotal);
+    setChecking(false);
     if (r.ok) {
       setCoupon(r.code);
       setCodeErr(null);
@@ -70,12 +75,14 @@ export function CheckoutBento() {
   const pay = payment === "cod" && codBlocked ? "upi" : payment;
   const ready = !!user && !!chosen && !adding;
 
-  const place = () => {
-    if (!chosen) return;
+  const place = async () => {
+    if (!chosen || placing) return;
     const { id: _id, isDefault: _d, ...address } = chosen;
     void _id;
     void _d;
-    const r = placeOrder({ lines, address, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(true);
+    const r = await placeOrder({ lines, address, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(false);
     if (r.ok) {
       setPlaced(r.order);
       window.scrollTo({ top: 0 });
@@ -224,7 +231,7 @@ export function CheckoutBento() {
               className={cx(s.field, s.mono, "min-w-0 flex-1 uppercase")}
               aria-describedby="b6-code-note"
             />
-            <button type="submit" className={cx(s.ghost, "shrink-0")}>
+            <button type="submit" disabled={checking} className={cx(s.ghost, "shrink-0")}>
               Apply
             </button>
             {coupon && promo?.ok && (
@@ -237,8 +244,8 @@ export function CheckoutBento() {
             </p>
           </form>
           {chosen && user && <p className={cx(s.muted, "mt-3 text-[13.5px]")}>To {chosen.name}, {chosen.city} {chosen.pin}</p>}
-          <button type="button" disabled={!ready} onClick={place} className={cx(s.btn, s.btnLg, "mt-5 w-full")}>
-            {!user ? "Sign in to place the order" : !chosen ? "Add an address first" : `Place order, ${formatINR(total)}`}
+          <button type="button" disabled={!ready || placing} onClick={place} className={cx(s.btn, s.btnLg, "mt-5 w-full")}>
+            {!user ? "Sign in to place the order" : !chosen ? "Add an address first" : placing ? "Placing order…" : `Place order, ${formatINR(total)}`}
           </button>
           {error && (
             <p role="alert" className="mt-3 text-[14px] text-[#a8322a]">

@@ -22,13 +22,17 @@ export function LoginView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return setError("Enter the email you use for the Maison.");
-    if (!password) return setError("Enter a password. In the preview, any password works.");
+    if (!password) return setError("Enter your password.");
     setError(null);
     setBusy(true);
-    adminSignIn(email);
+    const err = await adminSignIn(email, password);
+    if (err) {
+      setBusy(false);
+      return setError(err);
+    }
     router.replace(dest);
   }
 
@@ -96,7 +100,7 @@ export function LoginView() {
 
           <p className="adm-book-note">
             <Icon name="alert" width={16} height={16} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>Preview: any password works. Real sign-in, staff roles and two-step codes arrive with the backend.</span>
+            <span>Staff accounts only. Ask the owner if you need access.</span>
           </p>
           <Link href="/maison" className="adm-hint" style={{ justifySelf: "start" }}>
             ← Back to the shop

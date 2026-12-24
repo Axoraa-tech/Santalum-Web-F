@@ -1,11 +1,14 @@
 import { useMemo } from "react";
+import { api } from "../api";
 import { getUser } from "./account";
 import { seededQuestions, seededReviews, summarize, type Question, type Reply, type Review } from "./reviews-data";
 import { createStore } from "./store";
 
 /**
- * Client side of reviews: customers' own reviews, replies (comments), "helpful" votes and questions.
- * PREVIEW: stored in this browser until the backend exists. Seeds come from reviews-data.ts.
+ * Client side of reviews. A customer's review is sent to Santalum-B, where the studio approves it
+ * before it is shown to others; the author sees it here straight away.
+ * Replies, "helpful" votes and questions are still kept in this browser only: Santalum-B has no
+ * endpoints for them yet. Seeds come from reviews-data.ts (also loaded into Santalum-B).
  */
 export type { Review, Reply, Question };
 export { summarize, seededRating } from "./reviews-data";
@@ -51,6 +54,15 @@ export function addReview(input: ReviewInput): string | null {
     replies: [],
   };
   store.set((s) => ({ ...s, reviews: [review, ...s.reviews] }));
+  void api("POST", `/v1/products/${encodeURIComponent(input.slug)}/reviews`, {
+    rating: input.rating,
+    title: review.title,
+    body: review.body,
+    city: review.city,
+  }).then((r) => {
+    // Not accepted (e.g. signed out meanwhile): take the local copy back out.
+    if (!r.ok) store.set((s) => ({ ...s, reviews: s.reviews.filter((x) => x.id !== review.id) }));
+  });
   return null;
 }
 

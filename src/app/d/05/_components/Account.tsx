@@ -181,6 +181,7 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
   const [mode, setMode] = useState<null | "cancel" | "return">(null);
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const t = now ? trackingFor(o, now) : null;
   const count = o.lines.reduce((n, l) => n + l.qty, 0);
   const cancellable = now !== null && canCancel(o, now);
@@ -242,8 +243,11 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
             <button
               type="button"
               className="x5-addSmall"
-              onClick={() => {
-                const e = cancelOrder(o.id, Date.now());
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                const e = await cancelOrder(o.id);
+                setBusy(false);
                 if (e) setErr(e);
                 else close();
               }}
@@ -264,9 +268,12 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
       {mode === "return" && (
         <form
           className="x5f-orderForm"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            const r = requestReturn(o.id, reason, Date.now());
+            if (busy) return;
+            setBusy(true);
+            const r = await requestReturn(o.id, reason);
+            setBusy(false);
             if (r) setErr(r);
             else close();
           }}
@@ -283,7 +290,7 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
             aria-describedby={err ? `ret-${o.id}-err` : undefined}
           />
           <div className="x5c-formActions">
-            <button type="submit" className="x5-addSmall">
+            <button type="submit" className="x5-addSmall" disabled={busy}>
               Send the request
             </button>
             <button type="button" className="x5-textBtn" onClick={close}>

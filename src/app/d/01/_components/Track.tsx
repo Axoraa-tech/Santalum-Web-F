@@ -45,16 +45,20 @@ function Tracker() {
   const [contact, setContact] = useState("");
   const [err, setErr] = useState<{ id?: string | null; contact?: string | null }>({});
   const [result, setResult] = useState<{ order: Order; isPublic: boolean } | "missing" | null>(null);
+  const [looking, setLooking] = useState(false);
   const shown = result ?? (own ? { order: own, isPublic: false } : null);
 
-  const look = (oid: string, c: string) => {
+  const look = async (oid: string, c: string) => {
+    if (looking) return;
     const next = {
       id: /^SM-\d{4}-\d{4}$/i.test(oid.trim()) ? null : "Order numbers look like SM-2611-0412.",
       contact: c.trim() ? null : "Enter the email or mobile number on the order.",
     };
     setErr(next);
     if (next.id || next.contact) return;
-    const hit = findOrder(oid, c);
+    setLooking(true);
+    const hit = await findOrder(oid, c);
+    setLooking(false);
     setResult(hit ? { order: hit, isPublic: !(user && hit.userId === user.id) } : "missing");
   };
   const submit = (e: FormEvent) => {
@@ -72,7 +76,7 @@ function Tracker() {
             <Field label="Email or mobile on the order" name="email" autoComplete="email" value={contact} onChange={(e) => setContact(e.target.value)} error={err.contact} />
           </div>
           <div className="mt-6 flex flex-wrap items-center gap-4">
-            <button type="submit" className={s.btn}>
+            <button type="submit" className={s.btn} disabled={looking}>
               Find the job card
             </button>
             <button

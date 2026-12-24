@@ -6,7 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { getUser, saveAddress, signOut, useUser, type Address, type User } from "@/lib/shop/account";
 import { bagSummary, DELIVERY, useBag, type BagItem, type DeliveryId } from "@/lib/shop/bag";
 import { CONTENT } from "@/lib/shop/content";
-import { applyCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
+import { applyCoupon, checkCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR } from "@/lib/shop/products";
 import { useHydrated } from "@/lib/shop/store";
 import { useWood } from "@/lib/wood";
@@ -68,6 +68,7 @@ function Body() {
   const [placed, setPlaced] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  const [placing, setPlacing] = useState(false);
   const sum = bagSummary(lines, delivery);
   const promo = code ? applyCoupon(code, sum.subtotal) : null;
   const discount = promo && promo.ok ? promo.discount : 0;
@@ -76,12 +77,15 @@ function Body() {
 
   const top = () => window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
 
-  const place = () => {
+  const place = async () => {
+    if (placing) return;
     if (!address) {
       setStep(1);
       return;
     }
-    const r = placeOrder({ lines, address, delivery, payment, giftNote: gift.trim() || undefined, coupon: promo && promo.ok ? promo.code : undefined });
+    setPlacing(true);
+    const r = await placeOrder({ lines, address, delivery, payment, giftNote: gift.trim() || undefined, coupon: promo && promo.ok ? promo.code : undefined });
+    setPlacing(false);
     if (!r.ok) {
       setError(r.error);
       return;
@@ -212,7 +216,7 @@ function Body() {
                             />
                           )}
                           {i === 3 && address && user && (
-                            <Review user={user} address={address} delivery={delivery} payment={payment} gift={gift} total={total} error={error} onPlace={place} />
+                            <Review user={user} address={address} delivery={delivery} payment={payment} gift={gift} total={total} error={error} placing={placing} onPlace={place} />
                           )}
                         </div>
                       </motion.div>
@@ -422,6 +426,7 @@ function Review({
   gift,
   total,
   error,
+  placing,
   onPlace,
 }: {
   user: User;
@@ -431,6 +436,7 @@ function Review({
   gift: string;
   total: number;
   error: string | null;
+  placing: boolean;
   onPlace: () => void;
 }) {
   return (
@@ -483,9 +489,10 @@ function Review({
       <button
         type="button"
         onClick={onPlace}
-        className="inline-flex h-14 items-center justify-between gap-6 rounded-full bg-(--s7-ink) pl-7 pr-6 text-[16px] font-medium text-(--s7-page) transition hover:bg-(--s7-accent) active:scale-[0.98] sm:self-start"
+        disabled={placing}
+        className="inline-flex h-14 items-center justify-between gap-6 rounded-full bg-(--s7-ink) pl-7 pr-6 text-[16px] font-medium text-(--s7-page) transition hover:bg-(--s7-accent) active:scale-[0.98] disabled:cursor-wait disabled:opacity-70 sm:self-start"
       >
-        Place the order
+        {placing ? "Placing order…" : "Place the order"}
         <span className="num opacity-75">{formatINR(total)}</span>
       </button>
     </div>
@@ -512,6 +519,8 @@ function Summary({
   onCode: (c: string | null) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   return (
     <aside className="self-start rounded-[28px] bg-(--s7-clay) p-5 md:rounded-[40px] md:p-8 lg:sticky lg:top-[14px] lg:col-span-5 lg:rounded-[48px] lg:p-9">
       <div className="flex items-end justify-between gap-4">
@@ -566,9 +575,20 @@ function Summary({
       </dl>
       {/* the code card: a small ticket tucked under the bag */}
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          onCode(draft.trim() || null);
+          if (checking) return;
+          const v = draft.trim();
+          if (!v) {
+            setErr(null);
+            return onCode(null);
+          }
+          setChecking(true);
+          const r = await checkCoupon(v, subtotal);
+          setChecking(false);
+          if (!r.ok) return setErr(r.error);
+          setErr(null);
+          onCode(v);
         }}
         className="mt-5 rounded-[22px] border border-dashed border-(--s7-ink)/25 bg-(--s7-surface)/60 p-4"
       >
@@ -592,18 +612,14 @@ function Summary({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 autoComplete="off"
-                aria-invalid={promo && !promo.ok ? true : undefined}
-                aria-describedby="s7-code-hint"
+                aria-invalid={err || (promo && !promo.ok) ? true : undefined}
                 className="s7-input num h-11 rounded-full! py-0 uppercase"
               />
-              <button type="submit" className="h-11 shrink-0 rounded-full bg-(--s7-ink) px-5 text-[14px] font-medium text-(--s7-page) transition hover:bg-(--s7-accent) active:scale-95">
+              <button type="submit" disabled={checking} className="h-11 shrink-0 rounded-full bg-(--s7-ink) px-5 text-[14px] font-medium text-(--s7-page) transition hover:bg-(--s7-accent) active:scale-95 disabled:opacity-70">
                 Apply
               </button>
             </div>
-            {promo && !promo.ok && <p className="s7-err mt-2">{promo.error}</p>}
-            <p id="s7-code-hint" className="num mt-2 text-[13px] text-(--s7-muted)">
-              Preview codes: WELCOME10, CIRCLE500, HEARTWOOD15.
-            </p>
+            {(err || (promo && !promo.ok)) && <p className="s7-err mt-2">{err ?? (promo && !promo.ok ? promo.error : null)}</p>}
           </>
         )}
       </form>

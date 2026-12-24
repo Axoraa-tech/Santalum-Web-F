@@ -36,17 +36,21 @@ function Tracker() {
   const [id, setId] = useState("");
   const [contact, setContact] = useState("");
   const [errs, setErrs] = useState<{ id?: string; contact?: string }>({});
+  const [looking, setLooking] = useState(false);
 
   const own = hydrated && o ? mine.find((x) => x.id === o.trim().toUpperCase()) : undefined;
   const shown: Found | "missing" | null = found ?? (own ? { order: own, isPublic: false } : null);
 
-  const look = (oid: string, c: string) => {
+  const look = async (oid: string, c: string) => {
+    if (looking) return;
     const next: typeof errs = {};
     if (!oid.trim()) next.id = "Please enter the order number.";
     if (!c.trim()) next.contact = "Please enter the email or mobile on the order.";
     setErrs(next);
     if (next.id || next.contact) return;
-    const hit = findOrder(oid, c);
+    setLooking(true);
+    const hit = await findOrder(oid, c);
+    setLooking(false);
     const isMine = !!hit && mine.some((m) => m.id === hit.id);
     setFound(hit ? { order: hit, isPublic: !isMine } : "missing");
   };
@@ -71,7 +75,7 @@ function Tracker() {
           <Field label="Order number" name="order" value={id} onChange={(e) => setId(e.target.value)} placeholder="SM-2611-0412" autoComplete="off" error={errs.id} className="[&_input]:uppercase" />
           <Field label="Email or mobile on the order" name="contact" value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="email" error={errs.contact} />
           <div className="flex flex-wrap items-center gap-3">
-            <Submit>Find the order</Submit>
+            <Submit busy={looking}>Find the order</Submit>
             <button type="button" onClick={example} className="h-12 rounded-full px-5 text-[15px] font-medium ring-1 ring-(--s7-ink)/20 transition hover:bg-(--s7-page) active:scale-[0.98]">
               Try the example order
             </button>

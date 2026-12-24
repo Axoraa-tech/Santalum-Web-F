@@ -160,17 +160,24 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
   const [mode, setMode] = useState<"none" | "return" | "cancel">("none");
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const stopped = o.status === "cancelled";
   const status = stopped ? "Cancelled" : o.status === "return-requested" ? "Return requested" : STAGES[t.current].label;
   const pieces = o.lines.reduce((n, l) => n + l.qty, 0);
-  const doCancel = () => {
-    const m = cancelOrder(o.id, now);
+  const doCancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    const m = await cancelOrder(o.id);
+    setBusy(false);
     setErr(m);
     setMode("none");
   };
-  const doReturn = (e: FormEvent) => {
+  const doReturn = async (e: FormEvent) => {
     e.preventDefault();
-    const m = requestReturn(o.id, reason, now);
+    if (busy) return;
+    setBusy(true);
+    const m = await requestReturn(o.id, reason);
+    setBusy(false);
     setErr(m);
     if (!m) setMode("none");
   };
@@ -247,7 +254,7 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
                 Cancel {o.id}? It has not shipped and nothing was charged. This cannot be undone.
               </p>
               <div className="flex gap-2">
-                <button type="button" className={cx(s.ghost, s.btnSm, s.onWhite)} onClick={doCancel}>
+                <button type="button" className={cx(s.ghost, s.btnSm, s.onWhite)} onClick={doCancel} disabled={busy}>
                   Yes, cancel it
                 </button>
                 <button type="button" autoFocus className={cx("h-[38px] rounded-full px-3 text-[14px] text-white/80 underline decoration-white/30 underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-white")} onClick={() => setMode("none")}>
@@ -263,7 +270,7 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
           <motion.form onSubmit={doReturn} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
             <div className="flex flex-wrap items-end gap-2 pt-3">
               <Field className="min-w-[220px] flex-1" label="Why are you returning it?" value={reason} onChange={(e) => setReason(e.target.value)} />
-              <button type="submit" className={s.btn}>
+              <button type="submit" className={s.btn} disabled={busy}>
                 Request return
               </button>
               <button type="button" className={s.ghost} onClick={() => setMode("none")}>

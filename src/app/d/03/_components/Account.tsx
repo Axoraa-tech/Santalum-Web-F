@@ -121,17 +121,24 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
   const [mode, setMode] = useState<"none" | "cancel" | "return">("none");
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const cancellable = now !== null && canCancel(o, now);
   const returnable = now !== null && canReturn(o, now);
 
-  const doCancel = () => {
-    const m = cancelOrder(o.id, Date.now());
+  const doCancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    const m = await cancelOrder(o.id);
+    setBusy(false);
     setErr(m);
     if (!m) setMode("none");
   };
-  const doReturn = (e: FormEvent) => {
+  const doReturn = async (e: FormEvent) => {
     e.preventDefault();
-    const m = requestReturn(o.id, reason, Date.now());
+    if (busy) return;
+    setBusy(true);
+    const m = await requestReturn(o.id, reason);
+    setBusy(false);
     setErr(m);
     if (!m) setMode("none");
   };
@@ -189,7 +196,7 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
         <div className="mt-4 rounded-[20px] bg-(--linen) p-4" role="group" aria-label="Cancel the order">
           <p className="text-[16px]">Cancel {o.id}? It hasn&apos;t shipped, so nothing will be sent or charged.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className="s3-btn s3-btn-dark s3-btn-sm" onClick={doCancel}>
+            <button type="button" className="s3-btn s3-btn-dark s3-btn-sm" onClick={doCancel} disabled={busy}>
               Yes, cancel it
             </button>
             <button type="button" className="s3-btn s3-btn-line s3-btn-sm" onClick={() => setMode("none")}>
@@ -204,7 +211,7 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
             {(a) => <textarea {...a} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className="s3-input" />}
           </Field>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="submit" className="s3-btn s3-btn-dark s3-btn-sm">
+            <button type="submit" className="s3-btn s3-btn-dark s3-btn-sm" disabled={busy}>
               Request the return
             </button>
             <button type="button" className="s3-btn s3-btn-line s3-btn-sm" onClick={() => setMode("none")}>

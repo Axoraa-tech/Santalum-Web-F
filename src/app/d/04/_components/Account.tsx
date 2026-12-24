@@ -164,6 +164,7 @@ function Orders() {
 const STATUS: Record<NonNullable<Order["status"]>, string> = {
   cancelled: "Cancelled",
   "return-requested": "Return requested",
+  returned: "Returned",
 };
 
 function OrderRow({ o, now }: { o: Order; now: number }) {
@@ -172,10 +173,14 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
   const [mode, setMode] = useState<"" | "cancel" | "return">("");
   const [reason, setReason] = useState("");
   const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
   const reasonId = useId();
   const stage = o.status ? STATUS[o.status] : tr.stages[tr.current].label;
-  const act = (fn: () => string | null) => {
-    const res = fn();
+  const act = async (fn: () => Promise<string | null>) => {
+    if (busy) return;
+    setBusy(true);
+    const res = await fn();
+    setBusy(false);
     if (res) setErr(res);
     else {
       setErr("");
@@ -247,7 +252,7 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
             Cancel {o.id}? The workshop stops packing it. This cannot be undone.
           </p>
           <div className={m.slipActs}>
-            <button type="button" className={m.btnSm} onClick={() => act(() => cancelOrder(o.id, Date.now()))}>
+            <button type="button" className={m.btnSm} disabled={busy} onClick={() => act(() => cancelOrder(o.id))}>
               Yes, cancel it
             </button>
             <button type="button" className={r.link} onClick={() => setMode("")}>
@@ -261,13 +266,13 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
           className={m.slip}
           onSubmit={(e) => {
             e.preventDefault();
-            act(() => requestReturn(o.id, reason, Date.now()));
+            act(() => requestReturn(o.id, reason));
           }}
         >
           <label htmlFor={reasonId}>Why are you returning it? Unused pieces, within 14 days.</label>
           <textarea id={reasonId} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="A sentence is enough" />
           <div className={m.slipActs}>
-            <button type="submit" className={m.btnSm}>
+            <button type="submit" className={m.btnSm} disabled={busy}>
               Ask for the return
             </button>
             <button type="button" className={r.link} onClick={() => setMode("")}>

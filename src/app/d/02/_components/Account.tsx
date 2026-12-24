@@ -60,11 +60,15 @@ function OrderCard({ o, now }: { o: Order; now: number }) {
   const [mode, setMode] = useState<"" | "cancel" | "return">("");
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const rid = useId();
   const status = o.status === "cancelled" ? "Cancelled" : o.status === "return-requested" ? "Return requested" : STAGES[t.current].label;
-  const act = (e?: FormEvent) => {
+  const act = async (e?: FormEvent) => {
     e?.preventDefault();
-    const m = mode === "cancel" ? cancelOrder(o.id, Date.now()) : requestReturn(o.id, reason, Date.now());
+    if (busy) return;
+    setBusy(true);
+    const m = await (mode === "cancel" ? cancelOrder(o.id) : requestReturn(o.id, reason));
+    setBusy(false);
     setErr(m);
     if (!m) setMode("");
   };
@@ -143,7 +147,7 @@ function OrderCard({ o, now }: { o: Order; now: number }) {
                 </p>
               )}
               <div className="mt-3 flex gap-2">
-                <button type="submit" className="h-11 rounded-full bg-[var(--o-ink)] px-5 text-[14px] font-semibold text-white hover:bg-black">
+                <button type="submit" disabled={busy} className="h-11 rounded-full bg-[var(--o-ink)] px-5 text-[14px] font-semibold text-white hover:bg-black disabled:opacity-40">
                   {mode === "cancel" ? "Yes, cancel it" : "Send the request"}
                 </button>
                 <button type="button" onClick={() => setMode("")} className="h-11 rounded-full px-4 text-[14px] font-semibold text-[var(--o-muted)] hover:text-[var(--o-ink)]">

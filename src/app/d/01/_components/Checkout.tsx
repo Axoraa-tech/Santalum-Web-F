@@ -8,7 +8,7 @@ import { WT } from "@/components/maison/W";
 import { saveAddress, signOut, useUser } from "@/lib/shop/account";
 import { bagSummary, DELIVERY, useBag, type BagItem, type DeliveryId } from "@/lib/shop/bag";
 import { CONTENT } from "@/lib/shop/content";
-import { applyCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
+import { applyCoupon, checkCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR } from "@/lib/shop/products";
 import { useHydrated } from "@/lib/shop/store";
 import { s } from "./cx";
@@ -33,6 +33,7 @@ export function Checkout() {
   const [error, setError] = useState<string | null>(null);
   const [placed, setPlaced] = useState<Order | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  const [placing, setPlacing] = useState(false);
 
   const sum = bagSummary(lines, delivery);
   const promo = code ? applyCoupon(code, sum.subtotal) : null;
@@ -69,11 +70,14 @@ export function Checkout() {
   const address: AddressDraft | null = draft ?? (chosen ? { ...chosen } : null);
   const showForm = adding || saved.length === 0;
 
-  const place = () => {
+  const place = async () => {
+    if (placing) return;
     if (!address) return setStation(2);
     if (payment === "cod" && !codOk) return setError("Pay on delivery is available for orders under ₹10,000. Choose another payment.");
     const addr = { label: address.label, name: address.name, phone: address.phone, line1: address.line1, line2: address.line2, city: address.city, state: address.state, pin: address.pin };
-    const r = placeOrder({ lines, address: addr, delivery, payment, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(true);
+    const r = await placeOrder({ lines, address: addr, delivery, payment, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(false);
     if (!r.ok) return setError(r.error);
     setPlaced(r.order);
     window.scrollTo({ top: 0 });
@@ -239,8 +243,8 @@ export function Checkout() {
                   {error}
                 </p>
               )}
-              <button type="button" className={`${s.btn} mt-7 w-full justify-between sm:w-auto`} onClick={place}>
-                <span>Place order</span>
+              <button type="button" className={`${s.btn} mt-7 w-full justify-between sm:w-auto`} onClick={place} disabled={placing}>
+                <span>{placing ? "Placing order…" : "Place order"}</span>
                 <span className="tabular-nums opacity-80">{formatINR(total)}</span>
               </button>
               <p className="mt-3 text-[14px] text-(--steel)">No money is taken in this preview.</p>
@@ -274,7 +278,7 @@ export function Checkout() {
                   <dd className={`${s.x110} font-[family-name:var(--f01-archivo)] text-[30px] font-[600] tabular-nums`}>{formatINR(total)}</dd>
                 </div>
               </dl>
-              <Coupon code={code} promo={promo} onApply={setCode} />
+              <Coupon code={code} promo={promo} subtotal={sum.subtotal} onApply={setCode} />
             </div>
           </aside>
         </div>
@@ -382,15 +386,20 @@ function Choice({ name, checked, onChange, label, right, disabled = false }: { n
 }
 
 /** The discount code, as a small punched ticket at the foot of the bill. */
-function Coupon({ code, promo, onApply }: { code: string | null; promo: ReturnType<typeof applyCoupon> | null; onApply: (c: string | null) => void }) {
+function Coupon({ code, promo, subtotal, onApply }: { code: string | null; promo: ReturnType<typeof applyCoupon> | null; subtotal: number; onApply: (c: string | null) => void }) {
   const [value, setValue] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const apply = (e: FormEvent) => {
+  const [checking, setChecking] = useState(false);
+  const apply = async (e: FormEvent) => {
     e.preventDefault();
     const v = value.trim().toUpperCase();
     if (!v) return setErr("Enter a code first.");
-    onApply(v);
+    setChecking(true);
+    const r = await checkCoupon(v, subtotal);
+    setChecking(false);
+    if (!r.ok) return setErr(r.error);
     setErr(null);
+    onApply(v);
   };
   const bad = code && promo && !promo.ok ? promo.error : err;
   return (
@@ -411,10 +420,10 @@ function Coupon({ code, promo, onApply }: { code: string | null; promo: ReturnTy
       ) : (
         <form onSubmit={apply} className="grid grid-cols-[1fr_auto] items-end gap-3" noValidate>
           <label className={s.field} data-error={bad ? "" : undefined}>
-            <input value={value} onChange={(e) => setValue(e.target.value)} placeholder=" " autoComplete="off" autoCapitalize="characters" aria-describedby={bad ? "l01-coupon-err" : "l01-coupon-hint"} />
+            <input value={value} onChange={(e) => setValue(e.target.value)} placeholder=" " autoComplete="off" autoCapitalize="characters" aria-describedby={bad ? "l01-coupon-err" : undefined} />
             <span>Discount code</span>
           </label>
-          <button type="submit" className={`${s.btnLine} h-10!`}>
+          <button type="submit" className={`${s.btnLine} h-10!`} disabled={checking}>
             Apply
           </button>
           {bad && (
@@ -424,9 +433,6 @@ function Coupon({ code, promo, onApply }: { code: string | null; promo: ReturnTy
           )}
         </form>
       )}
-      <p id="l01-coupon-hint" className={`${s.mono} mt-3 text-[11px] leading-[1.5] text-(--steel)`}>
-        Preview codes: WELCOME10, CIRCLE500, HEARTWOOD15
-      </p>
     </div>
   );
 }

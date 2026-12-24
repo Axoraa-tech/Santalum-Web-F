@@ -31,17 +31,21 @@ export function Tracker({ initial }: { initial: string | null }) {
   const [contact, setContact] = useState("");
   const [errs, setErrs] = useState<{ id?: string; contact?: string }>({});
   const [shown, setShown] = useState<Shown>(null);
+  const [looking, setLooking] = useState(false);
   // ?o= naming the visitor's own order shows it straight away
   const result: Shown = shown ?? (own ? { order: own, mine: true } : null);
 
-  const lookup = (oid: string, who: string) => {
+  const lookup = async (oid: string, who: string) => {
+    if (looking) return;
     const key = oid.trim().toUpperCase();
     const ownHit = mine.find((x) => x.id === key);
     if (ownHit) {
       setShown({ order: ownHit, mine: true });
       return;
     }
-    const hit = findOrder(key, who);
+    setLooking(true);
+    const hit = await findOrder(key, who);
+    setLooking(false);
     setShown(hit ? { order: hit, mine: false } : { missing: key });
   };
 
@@ -101,7 +105,7 @@ export function Tracker({ initial }: { initial: string | null }) {
             error={errs.contact}
           />
           <div className={r.formActions}>
-            <button type="submit" className={r.submitSm}>
+            <button type="submit" className={r.submitSm} disabled={looking}>
               Find the order
             </button>
             <button type="button" className={t.example} onClick={example}>

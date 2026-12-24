@@ -180,11 +180,15 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
   const [mode, setMode] = useState<null | "cancel" | "return">(null);
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const tr = trackingFor(o, now);
   const stage = o.status === "cancelled" ? "Cancelled" : o.status === "return-requested" ? "Return requested" : tr.stages[tr.current].label;
   const count = o.lines.reduce((n, l) => n + l.qty, 0);
-  const act = (fn: () => string | null) => {
-    const e = fn();
+  const act = async (fn: () => Promise<string | null>) => {
+    if (busy) return;
+    setBusy(true);
+    const e = await fn();
+    setBusy(false);
     setErr(e);
     if (!e) setMode(null);
   };
@@ -227,7 +231,7 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
       {mode === "cancel" && (
         <div className="flex flex-wrap items-center gap-4 border-t border-dotted border-[rgb(42_36_32/0.22)] pt-5 md:col-span-12">
           <p className="text-[15px]">Cancel {o.id}? It has not shipped, so nothing leaves the workshop.</p>
-          <button type="button" onClick={() => act(() => cancelOrder(o.id, Date.now()))} className={`${s.btn} min-h-[2.75rem] px-5 text-[14px]`}>
+          <button type="button" onClick={() => act(() => cancelOrder(o.id))} disabled={busy} className={`${s.btn} min-h-[2.75rem] px-5 text-[14px]`}>
             Yes, cancel it
           </button>
           <button type="button" onClick={() => setMode(null)} className={s.link}>
@@ -239,7 +243,7 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            act(() => requestReturn(o.id, reason, Date.now()));
+            act(() => requestReturn(o.id, reason));
           }}
           className="grid gap-4 border-t border-dotted border-[rgb(42_36_32/0.22)] pt-5 md:col-span-12"
         >
@@ -250,7 +254,7 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
             <textarea id={`ret-${o.id}`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={err ? true : undefined} />
           </div>
           <div className="flex items-center gap-5">
-            <button type="submit" className={`${s.btn} min-h-[2.75rem] px-5 text-[14px]`}>
+            <button type="submit" disabled={busy} className={`${s.btn} min-h-[2.75rem] px-5 text-[14px]`}>
               Ask for the return
             </button>
             <button type="button" onClick={() => setMode(null)} className={s.link}>

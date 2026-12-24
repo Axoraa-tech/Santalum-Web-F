@@ -42,6 +42,7 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
   const [mode, setMode] = useState<"cancel" | "return" | null>(null);
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const status = o.status === "cancelled" ? "Cancelled" : o.status === "return-requested" ? "Return requested" : STAGES[t.current].label;
   const pieces = o.lines.reduce((n, l) => n + l.qty, 0);
   return (
@@ -90,8 +91,11 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
           <span>Cancel {o.id}? Nothing will ship.</span>
           <button
             type="button"
-            onClick={() => {
-              const e = cancelOrder(o.id, now);
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              const e = await cancelOrder(o.id);
+              setBusy(false);
               setErr(e);
               if (!e) setMode(null);
             }}
@@ -107,15 +111,18 @@ function OrderRow({ o, now }: { o: Order; now: number }) {
       {mode === "return" && (
         <form
           className="mt-3 grid gap-2 border-l-2 border-(--a-accent) pl-3"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            const e2 = requestReturn(o.id, reason, now);
+            if (busy) return;
+            setBusy(true);
+            const e2 = await requestReturn(o.id, reason);
+            setBusy(false);
             setErr(e2);
             if (!e2) setMode(null);
           }}
         >
           <KeyInput label="Why is it going back?" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <button type="submit" className={`${s.btn} ${s.btnInk} h-10 justify-self-start px-4 text-[14px]`}>
+          <button type="submit" disabled={busy} className={`${s.btn} ${s.btnInk} h-10 justify-self-start px-4 text-[14px]`}>
             Request the return
           </button>
         </form>

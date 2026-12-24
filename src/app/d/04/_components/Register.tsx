@@ -6,7 +6,7 @@ import { WT } from "@/components/maison/W";
 import { saveAddress, signOut, useUser, type Address } from "@/lib/shop/account";
 import { bagSummary, DELIVERY, useBag, type DeliveryId } from "@/lib/shop/bag";
 import { CONTENT } from "@/lib/shop/content";
-import { applyCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
+import { applyCoupon, checkCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR, productsFor } from "@/lib/shop/products";
 import { useHydrated } from "@/lib/shop/store";
 import { r } from "./cls";
@@ -37,6 +37,8 @@ export function Register() {
   const [code, setCode] = useState("");
   const [applied, setApplied] = useState("");
   const [codeErr, setCodeErr] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [placing, setPlacing] = useState(false);
 
   const sum = bagSummary(lines, delivery);
   // the code is re-checked against the bag every time, so a smaller bag can lose it
@@ -44,9 +46,12 @@ export function Register() {
   const discount = promo && promo.ok ? promo.discount : 0;
   const total = sum.total - discount;
   const codBlocked = total >= COD_LIMIT;
-  const apply = () => {
+  const apply = async () => {
+    if (checking) return;
     if (!code.trim()) return setCodeErr("Enter a code first.");
-    const res = applyCoupon(code, sum.subtotal);
+    setChecking(true);
+    const res = await checkCoupon(code, sum.subtotal);
+    setChecking(false);
     if (!res.ok) {
       setCodeErr(res.error);
       return;
@@ -59,9 +64,11 @@ export function Register() {
   const saved = user?.addresses ?? [];
   const chosen = picked ?? saved.find((a) => a.isDefault)?.id ?? saved[0]?.id ?? "new";
 
-  const place = () => {
-    if (!address) return;
-    const res = placeOrder({ lines, address, delivery, payment, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+  const place = async () => {
+    if (!address || placing) return;
+    setPlacing(true);
+    const res = await placeOrder({ lines, address, delivery, payment, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(false);
     if (!res.ok) {
       setError(res.error);
       return;
@@ -362,8 +369,8 @@ export function Register() {
                       {error}
                     </p>
                   )}
-                  <button type="button" className={r.submit} onClick={place}>
-                    Place the order, {formatINR(total)}
+                  <button type="button" className={r.submit} onClick={place} disabled={placing}>
+                    {placing ? "Placing order…" : `Place the order, ${formatINR(total)}`}
                   </button>
                   <p className={r.fine}>Payments are not connected yet, so no money is taken. {PREVIEW_NOTE}</p>
                 </>
@@ -444,7 +451,7 @@ export function Register() {
                     }
                   }}
                 />
-                <button type="button" onClick={apply}>
+                <button type="button" onClick={apply} disabled={checking}>
                   Apply
                 </button>
               </div>

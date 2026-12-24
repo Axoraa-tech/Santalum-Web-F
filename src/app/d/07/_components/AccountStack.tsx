@@ -159,16 +159,23 @@ function OrderCard({ order: o, first }: { order: Order; first: boolean }) {
   const [mode, setMode] = useState<"idle" | "cancel" | "return">("idle");
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const status = o.status === "cancelled" ? "Cancelled" : o.status === "return-requested" ? "Return requested" : STAGES[t.current].label;
 
-  const cancel = () => {
-    const r = cancelOrder(o.id, Date.now());
+  const cancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await cancelOrder(o.id);
+    setBusy(false);
     setErr(r);
     if (!r) setMode("idle");
   };
-  const ret = (e: FormEvent) => {
+  const ret = async (e: FormEvent) => {
     e.preventDefault();
-    const r = requestReturn(o.id, reason, Date.now());
+    if (busy) return;
+    setBusy(true);
+    const r = await requestReturn(o.id, reason);
+    setBusy(false);
     setErr(r);
     if (!r) setMode("idle");
   };
@@ -261,7 +268,7 @@ function OrderCard({ order: o, first }: { order: Order; first: boolean }) {
       {mode === "cancel" && (
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[18px] bg-(--s7-accent-soft) p-4">
           <p className="flex-1 text-[15px]">Cancel {o.id}? It has not left the workshop yet.</p>
-          <button type="button" onClick={cancel} className="h-10 rounded-full bg-(--s7-ink) px-4 text-[14px] font-medium text-(--s7-page) hover:bg-(--s7-accent)">
+          <button type="button" onClick={cancel} disabled={busy} className="h-10 rounded-full bg-(--s7-ink) px-4 text-[14px] font-medium text-(--s7-page) hover:bg-(--s7-accent) disabled:opacity-70">
             Yes, cancel it
           </button>
           <button type="button" onClick={() => setMode("idle")} className="h-10 rounded-full px-4 text-[14px] font-medium ring-1 ring-(--s7-ink)/20">
@@ -273,7 +280,7 @@ function OrderCard({ order: o, first }: { order: Order; first: boolean }) {
         <form onSubmit={ret} className="mt-4 grid gap-3 rounded-[18px] bg-(--s7-accent-soft) p-4">
           <AreaField label="What went wrong?" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="A line is enough. Unused pieces, within 14 days." />
           <div className="flex flex-wrap gap-2">
-            <Submit className="h-11">Ask for the return</Submit>
+            <Submit busy={busy} className="h-11">Ask for the return</Submit>
             <button type="button" onClick={() => setMode("idle")} className="h-11 rounded-full px-4 text-[14px] font-medium ring-1 ring-(--s7-ink)/20">
               Not now
             </button>

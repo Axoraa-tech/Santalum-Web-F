@@ -336,11 +336,12 @@ export function Login() {
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return setErr("Enter the email you use for the Maison.");
-    if (!pw) return setErr("Enter a password. In the preview, any password works.");
-    adminSignIn(email);
+    if (!pw) return setErr("Enter your password.");
+    const m = await adminSignIn(email, pw);
+    if (m) return setErr(m);
     router.replace(dest);
   }
   return (

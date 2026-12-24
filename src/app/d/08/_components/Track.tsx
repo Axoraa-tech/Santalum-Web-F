@@ -128,11 +128,13 @@ function Tracker() {
   const [id, setId] = useState(o ?? "");
   const [contact, setContact] = useState("");
   const [found, setFound] = useState<{ order: Order; masked: boolean } | null | "none">(null);
+  const [looking, setLooking] = useState(false);
   const own = hydrated && o ? mine.find((x) => x.id === o.trim().toUpperCase()) : undefined;
   const shown = found && found !== "none" ? found : own ? { order: own, masked: false } : null;
 
-  function lookup(e?: FormEvent, ex?: boolean) {
+  async function lookup(e?: FormEvent, ex?: boolean) {
     e?.preventDefault();
+    if (looking) return;
     const key = ex ? EXAMPLE.id : id;
     const c = ex ? EXAMPLE.email : contact;
     if (ex) {
@@ -141,7 +143,9 @@ function Tracker() {
     }
     const ownHit = mine.find((x) => x.id === key.trim().toUpperCase());
     if (ownHit) return setFound({ order: ownHit, masked: false });
-    const hit = findOrder(key, c);
+    setLooking(true);
+    const hit = await findOrder(key, c);
+    setLooking(false);
     setFound(hit ? { order: hit, masked: true } : "none");
   }
 
@@ -158,7 +162,7 @@ function Tracker() {
             <form onSubmit={lookup} noValidate className="grid gap-4">
               <KeyInput label="Order number" value={id} onChange={(e) => setId(e.target.value)} placeholder="SM-2611-0412" autoCapitalize="characters" />
               <KeyInput label="Email or phone on the order" value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="email" />
-              <button type="submit" className={`${s.btn} ${s.btnInk} h-12 text-[15px] font-medium`}>
+              <button type="submit" disabled={looking} className={`${s.btn} ${s.btnInk} h-12 text-[15px] font-medium`}>
                 Show the route
               </button>
               <button type="button" onClick={() => lookup(undefined, true)} className={`${s.btn} ${s.btnLine} h-11 text-[15px]`}>

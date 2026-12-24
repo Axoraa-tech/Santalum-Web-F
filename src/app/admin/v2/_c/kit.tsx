@@ -79,6 +79,7 @@ export const STAMP: Record<AdminStatus, { word: string; ink: Ink }> = {
   returned: { word: "Returned", ink: "red" },
 };
 export const PAY_STAMP: Record<PaymentState, { word: string; ink: Ink }> = {
+  pending: { word: "Unpaid", ink: "black" },
   paid: { word: "Paid", ink: "red" },
   "cod-pending": { word: "Cash due", ink: "black" },
   "cod-collected": { word: "Paid", ink: "red" },

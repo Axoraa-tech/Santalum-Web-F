@@ -53,6 +53,7 @@ export const STATUS: Record<AdminStatus, { label: string; tone: string }> = {
 };
 
 export const PAYMENT_STATE: Record<PaymentState, string> = {
+  pending: "Awaiting payment",
   paid: "Paid",
   "cod-pending": "To collect",
   "cod-collected": "Collected",

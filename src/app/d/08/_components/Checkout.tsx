@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 import { signOut, useUser, type Address } from "@/lib/shop/account";
 import { DELIVERY, bagSummary, useBag, type DeliveryId } from "@/lib/shop/bag";
-import { PAYMENTS, applyCoupon, formatDate, placeOrder, trackingFor, type CouponResult, type Order, type PaymentId } from "@/lib/shop/orders";
+import { PAYMENTS, applyCoupon, checkCoupon, formatDate, placeOrder, trackingFor, type CouponResult, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR } from "@/lib/shop/products";
 import { useHydrated } from "@/lib/shop/store";
 import { NOTES } from "../_lib/copy";
@@ -106,6 +106,8 @@ export function Checkout() {
   const [once, setOnce] = useState<Address | null>(null);
   const [code, setCode] = useState("");
   const [promo, setPromo] = useState<CouponResult | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [placing, setPlacing] = useState(false);
 
   const sum = bagSummary(lines, delivery);
   const addresses = user?.addresses ?? [];
@@ -117,12 +119,15 @@ export function Checkout() {
   const codOk = total < 10000;
   const pay = payment === "cod" && !codOk ? "upi" : payment;
 
-  const place = () => {
+  const place = async () => {
+    if (placing) return;
     if (!address) return setError("Add a delivery address first.");
     const { id: _id, isDefault: _d, ...addr } = address;
     void _id;
     void _d;
-    const r = placeOrder({ lines, address: addr, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: live?.ok ? live.code : undefined });
+    setPlacing(true);
+    const r = await placeOrder({ lines, address: addr, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: live?.ok ? live.code : undefined });
+    setPlacing(false);
     if (!r.ok) return setError(r.error);
     setError(null);
     setPlaced(r.order);
@@ -287,9 +292,14 @@ export function Checkout() {
                 </dl>
                 <form
                   className="mt-4 border-t border-dashed border-(--a-line-2) pt-4"
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    setPromo(code.trim() ? applyCoupon(code, sum.subtotal) : null);
+                    if (checking) return;
+                    if (!code.trim()) return setPromo(null);
+                    setChecking(true);
+                    const r = await checkCoupon(code, sum.subtotal);
+                    setChecking(false);
+                    setPromo(r);
                   }}
                 >
                   <label htmlFor={`${id}-code`} className="flex items-center gap-2 text-[15px] text-(--a-ink-2)">
@@ -299,16 +309,16 @@ export function Checkout() {
                   </label>
                   <div className="mt-1.5 flex gap-2">
                     <input id={`${id}-code`} value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" aria-describedby={`${id}-code-m`} className={`${s.field} uppercase`} />
-                    <button type="submit" className={`${s.btn} ${s.btnLine} h-12 shrink-0 px-4 text-[15px]`}>
+                    <button type="submit" disabled={checking} className={`${s.btn} ${s.btnLine} h-12 shrink-0 px-4 text-[15px]`}>
                       Apply
                     </button>
                   </div>
                   <p id={`${id}-code-m`} role="status" className={`mt-1.5 text-[14px] ${promo && !promo.ok ? "italic text-[#b3261e]" : live && !live.ok ? "italic text-[#b3261e]" : "text-(--a-muted)"}`}>
-                    {promo && !promo.ok ? promo.error : live && !live.ok ? live.error : live?.ok ? `${live.label}.` : "Preview codes: WELCOME10, CIRCLE500, HEARTWOOD15."}
+                    {promo && !promo.ok ? promo.error : live && !live.ok ? live.error : live?.ok ? `${live.label}.` : null}
                   </p>
                 </form>
-                <button type="button" onClick={place} disabled={!user || !address} className={`${s.btn} ${s.btnInk} mt-6 min-h-12 w-full text-[16px] font-medium`}>
-                  {!user ? "Sign in to place the order" : !address ? "Add an address to continue" : `Place order, ${formatINR(total)}`}
+                <button type="button" onClick={place} disabled={!user || !address || placing} className={`${s.btn} ${s.btnInk} mt-6 min-h-12 w-full text-[16px] font-medium`}>
+                  {!user ? "Sign in to place the order" : !address ? "Add an address to continue" : placing ? "Placing order…" : `Place order, ${formatINR(total)}`}
                 </button>
                 {error && (
                   <p role="alert" className="mt-3 text-[14px] text-[#b3261e]">

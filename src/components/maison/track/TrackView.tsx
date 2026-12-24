@@ -43,6 +43,7 @@ function Tracker({ o }: { o: string | null }) {
   const [contact, setContact] = useState("");
   const [errors, setErrors] = useState<{ num?: string | null; contact?: string | null }>({});
   const [picked, setPicked] = useState<Found | "none" | null>(null);
+  const [looking, setLooking] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
 
   // ?o= that names the visitor's own order shows straight away.
@@ -56,11 +57,14 @@ function Tracker({ o }: { o: string | null }) {
     });
   };
 
-  const lookup = (id: string, who: string) => {
+  const lookup = async (id: string, who: string) => {
+    if (looking) return;
     const key = id.trim().toUpperCase();
     const ownHit = mine.find((x) => x.id === key);
     if (ownHit) return reveal({ order: ownHit, masked: false });
-    const hit = findOrder(key, who);
+    setLooking(true);
+    const hit = await findOrder(key, who);
+    setLooking(false);
     reveal(hit ? { order: hit, masked: hit.userId !== user?.id } : "none");
   };
 
@@ -111,7 +115,7 @@ function Tracker({ o }: { o: string | null }) {
               className="[&_input]:bg-(--mz-bg)"
             />
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Pill type="submit" size="lg" className="min-w-[10rem]">
+              <Pill type="submit" size="lg" disabled={looking} className="min-w-[10rem]">
                 Track
               </Pill>
               <Pill variant="line" size="lg" onClick={tryExample}>

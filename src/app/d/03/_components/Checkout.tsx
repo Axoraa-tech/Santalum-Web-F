@@ -7,7 +7,7 @@ import { Photo } from "@/components/Photo";
 import { saveAddress, signOut, useUser } from "@/lib/shop/account";
 import { bagSummary, DELIVERY, useBag, type BagItem, type DeliveryId } from "@/lib/shop/bag";
 import { CONTENT } from "@/lib/shop/content";
-import { applyCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
+import { applyCoupon, checkCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR } from "@/lib/shop/products";
 import { AddressForm, AddressLines, type AddressDraft } from "./AddressForm";
 import { AuthChoice } from "./AuthForms";
@@ -35,6 +35,8 @@ export function Checkout() {
   const [code, setCode] = useState("");
   const [coupon, setCoupon] = useState<string | null>(null);
   const [codeErr, setCodeErr] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [placing, setPlacing] = useState(false);
   const id = useId();
 
   if (placed) return <Confirmation o={placed} />;
@@ -53,9 +55,12 @@ export function Checkout() {
   const discount = promo && promo.ok ? promo.discount : 0;
   const total = sum.total - discount;
   const codBlocked = total >= COD_LIMIT;
-  const apply = (e: FormEvent) => {
+  const apply = async (e: FormEvent) => {
     e.preventDefault();
-    const r = applyCoupon(code, sum.subtotal);
+    if (checking) return;
+    setChecking(true);
+    const r = await checkCoupon(code, sum.subtotal);
+    setChecking(false);
     if (r.ok) {
       setCoupon(r.code);
       setCodeErr(null);
@@ -64,9 +69,12 @@ export function Checkout() {
   const pay: PaymentId = payment === "cod" && codBlocked ? "upi" : payment;
   const showForm = adding || (saved.length === 0 && !oneOff);
 
-  const place = () => {
+  const place = async () => {
+    if (placing) return;
     if (!address) return setStep(2);
-    const r = placeOrder({ lines, address, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: discount ? coupon! : undefined });
+    setPlacing(true);
+    const r = await placeOrder({ lines, address, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: discount ? coupon! : undefined });
+    setPlacing(false);
     if (!r.ok) return setError(r.error);
     setPlaced(r.order);
     window.scrollTo({ top: 0 });
@@ -265,9 +273,9 @@ export function Checkout() {
                 {error}
               </p>
             )}
-            <button type="button" className="s3-btn s3-btn-dark mt-7 h-14 px-7 text-[16px]" onClick={place}>
+            <button type="button" className="s3-btn s3-btn-dark mt-7 h-14 px-7 text-[16px]" onClick={place} disabled={placing}>
               <span className="s3-bead s3-btn-bead" aria-hidden />
-              Place order, {formatINR(total)}
+              {placing ? "Placing order…" : `Place order, ${formatINR(total)}`}
             </button>
           </StepKnot>
         </ol>
@@ -322,7 +330,7 @@ export function Checkout() {
                   aria-describedby={`${id}-code-h${codeErr ? ` ${id}-code-e` : ""}`}
                   className="s3-input min-w-0 flex-1 uppercase tracking-[0.04em]"
                 />
-                <button type="submit" className="s3-btn s3-btn-line">
+                <button type="submit" className="s3-btn s3-btn-line" disabled={checking}>
                   Apply
                 </button>
               </div>

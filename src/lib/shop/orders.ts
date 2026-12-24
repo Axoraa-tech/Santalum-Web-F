@@ -1,15 +1,16 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { api } from "../api";
 import { getUser, useUser, type Address } from "./account";
-import { bag, bagSummary, DELIVERY, type BagLine, type DeliveryId } from "./bag";
+import { bag, type BagLine, type DeliveryId } from "./bag";
 import { createStore } from "./store";
 import type { Wood } from "./products";
 
 /**
- * Orders and tracking.
+ * Orders, tracking and coupons, backed by the Santalum-B API.
  *
- * PREVIEW ONLY: orders are saved in this browser and the tracking steps advance on a short
- * demo clock (a few minutes per step) so the tracker can be seen working. When the backend and a
- * courier integration exist, replace placeOrder / findOrder / trackingFor with API calls.
+ * The signed-in customer's orders are cached in this browser and refreshed from the API when an
+ * orders view mounts. Placing, cancelling, returning, tracking and checking a coupon all go to
+ * the API and return promises.
  */
 
 export type PaymentId = "upi" | "card" | "netbanking" | "cod";
@@ -17,10 +18,15 @@ export const PAYMENTS: { id: PaymentId; label: string; note: string }[] = [
   { id: "upi", label: "UPI", note: "Any UPI app" },
   { id: "card", label: "Card", note: "Credit or debit" },
   { id: "netbanking", label: "Net banking", note: "All major banks" },
-  { id: "cod", label: "Pay on delivery", note: "Orders under ₹10,000" },
+  { id: "cod", label: "Pay on delivery", note: "Orders up to ₹10,000" },
 ];
 
 export type OrderLine = { slug: string; name: string; wood: Wood; option?: string; optionLabel?: string; qty: number; unitPrice: number; photoId: string; note?: string };
+
+/** Where the order is in the workshop and with the courier, as the studio records it. */
+export type Fulfilment = "new" | "confirmed" | "packed" | "shipped" | "delivered" | "cancelled" | "return-requested" | "returned";
+
+export type OrderEvent = { at: number; kind: string; text: string; by?: string };
 
 export type Order = {
   id: string;
@@ -39,53 +45,103 @@ export type Order = {
   giftNote?: string;
   coupon?: string;
   discount?: number;
-  /** Set when the customer cancels (before shipping) or asks for a return (after delivery). */
-  status?: "cancelled" | "return-requested";
+  /** Set when the order was cancelled, or a return was asked for or completed. */
+  status?: "cancelled" | "return-requested" | "returned";
   returnReason?: string;
-  /** Courier and AWB appear once the order ships. */
+  /** Courier and AWB once the order ships; empty strings before that. */
   courier: { name: string; awb: string };
+  fulfilment: Fulfilment;
+  timeline: OrderEvent[];
+  paymentState: string;
+  deliveredAt?: number;
+  canCancel: boolean;
+  canReturn: boolean;
 };
 
-const orders = createStore<Order[]>("santalum-orders", [], (r) => (Array.isArray(r) ? (r as Order[]) : []));
+/* ---------- mapping the API's order ---------- */
+type ApiOrder = Omit<Order, "status" | "fulfilment" | "courier" | "address" | "timeline"> & {
+  status: Fulfilment;
+  courier?: { name: string; awb: string };
+  address?: Omit<Address, "id" | "isDefault">;
+  timeline?: OrderEvent[];
+  codFee?: number;
+};
+
+function fromApi(o: ApiOrder): Order {
+  const ended = o.status === "cancelled" || o.status === "return-requested" || o.status === "returned";
+  return {
+    ...o,
+    name: o.name ?? "",
+    email: o.email ?? "",
+    phone: o.phone ?? "",
+    userId: o.userId ?? "",
+    subtotal: o.subtotal ?? 0,
+    shipping: (o.shipping ?? 0) + (o.codFee ?? 0),
+    address: o.address ?? { label: "", name: "", phone: "", line1: "", city: "", state: "", pin: "" },
+    payment: o.payment ?? "upi",
+    lines: o.lines ?? [],
+    timeline: o.timeline ?? [],
+    fulfilment: o.status,
+    status: ended ? (o.status as Order["status"]) : undefined,
+    courier: o.courier ?? { name: "", awb: "" },
+    discount: o.discount || undefined,
+    coupon: o.coupon || undefined,
+    paymentState: o.paymentState ?? "",
+    canCancel: !!o.canCancel,
+    canReturn: !!o.canReturn,
+  };
+}
 
 /* ---------- tracking ---------- */
 export type StageKey = "placed" | "confirmed" | "packed" | "shipped" | "out" | "delivered";
-export const STAGES: { key: StageKey; label: string; detail: string; minutes: number }[] = [
-  { key: "placed", label: "Order placed", detail: "We have your order and your payment details.", minutes: 0 },
-  { key: "confirmed", label: "Confirmed", detail: "The workshop has checked every piece against its batch record.", minutes: 2 },
-  { key: "packed", label: "Packed", detail: "Wrapped in linen, boxed, sealed, with the records inside.", minutes: 6 },
-  { key: "shipped", label: "Shipped", detail: "Handed to the courier, insured to the full value.", minutes: 12 },
-  { key: "out", label: "Out for delivery", detail: "With the delivery partner in your city today.", minutes: 20 },
-  { key: "delivered", label: "Delivered", detail: "Signed for at the address on the order.", minutes: 30 },
+export const STAGES: { key: StageKey; label: string; detail: string }[] = [
+  { key: "placed", label: "Order placed", detail: "We have your order and your payment details." },
+  { key: "confirmed", label: "Confirmed", detail: "The workshop has checked every piece against its batch record." },
+  { key: "packed", label: "Packed", detail: "Wrapped in linen, boxed, sealed, with the records inside." },
+  { key: "shipped", label: "Shipped", detail: "Handed to the courier, insured to the full value." },
+  { key: "out", label: "Out for delivery", detail: "With the delivery partner in your city." },
+  { key: "delivered", label: "Delivered", detail: "Signed for at the address on the order." },
 ];
 
 export type Tracking = {
   current: number; // index into STAGES
   stages: { key: StageKey; label: string; detail: string; at: number; done: boolean; current: boolean }[];
-  /** Real calendar estimate shown to customers (working days). */
+  /** Calendar estimate shown to customers (working days). */
   estimate: { from: number; to: number };
   delivered: boolean;
 };
 
-const MIN = 60_000;
 const DAY = 86_400_000;
+const REACHED: Record<Fulfilment, number> = { new: 0, confirmed: 1, packed: 2, shipped: 3, delivered: 5, "return-requested": 5, returned: 5, cancelled: 0 };
 
-export function trackingFor(order: Order, now: number): Tracking {
-  const elapsed = (now - order.placedAt) / MIN;
-  let current = 0;
-  STAGES.forEach((s, i) => {
-    if (elapsed >= s.minutes) current = i;
-  });
+/** Progress from the order's recorded status. `now` is kept for callers; progress no longer depends on it. */
+export function trackingFor(order: Order, now?: number): Tracking {
+  void now;
+  const eventAt = (kind: string) => order.timeline.find((e) => e.kind === kind)?.at ?? 0;
+  let current = REACHED[order.fulfilment] ?? 0;
+  if (order.fulfilment === "cancelled") {
+    // the last stage it reached before it was cancelled
+    current = ["packed", "confirmed"].map((k) => (eventAt(k) ? STAGES.findIndex((s) => s.key === k) : -1)).find((i) => i >= 0) ?? 0;
+  }
+  const at: Record<StageKey, number> = {
+    placed: order.placedAt,
+    confirmed: eventAt("confirmed"),
+    packed: eventAt("packed"),
+    shipped: eventAt("shipped"),
+    out: 0,
+    delivered: order.deliveredAt ?? eventAt("delivered"),
+  };
+  if (current >= 5) at.out = at.delivered;
   const days = order.delivery === "express" ? [1, 2] : [3, 5];
   return {
     current,
-    stages: STAGES.map((s, i) => ({ key: s.key, label: s.label, detail: s.detail, at: order.placedAt + s.minutes * MIN, done: i <= current, current: i === current })),
+    stages: STAGES.map((s, i) => ({ key: s.key, label: s.label, detail: s.detail, at: at[s.key], done: i <= current, current: i === current })),
     estimate: { from: order.placedAt + days[0] * DAY, to: order.placedAt + days[1] * DAY },
     delivered: current === STAGES.length - 1,
   };
 }
 
-/** A clock that ticks on the client so trackers update without a reload. `null` until hydrated. */
+/** A clock that ticks on the client so time-based labels update without a reload. `null` until hydrated. */
 export function useNow(intervalMs = 15_000): number | null {
   return useSyncExternalStore(
     (cb) => {
@@ -97,16 +153,39 @@ export function useNow(intervalMs = 15_000): number | null {
   );
 }
 
-/* ---------- placing an order ---------- */
-function orderId() {
-  const d = new Date();
-  const a = new Uint16Array(1);
-  crypto.getRandomValues(a);
-  const yy = String(d.getFullYear()).slice(2);
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  return `SM-${yy}${mm}-${String(a[0] % 10000).padStart(4, "0")}`;
+/* ---------- the customer's orders ---------- */
+const orders = createStore<Order[]>("santalum-my-orders", [], (r) => (Array.isArray(r) ? (r as Order[]) : []));
+
+let lastLoad = 0;
+async function loadOrders(force = false) {
+  if (!force && Date.now() - lastLoad < 10_000) return;
+  lastLoad = Date.now();
+  const r = await api<{ orders: ApiOrder[] }>("GET", "/v1/me/orders");
+  if (r.ok) orders.set(r.data.orders.map(fromApi));
+  else if (r.error.status === 401) orders.set([]);
 }
 
+function upsert(o: Order) {
+  orders.set((all) => [o, ...all.filter((x) => x.id !== o.id)]);
+}
+
+/** The signed-in customer's orders, newest first. */
+export function useOrders(): Order[] {
+  const user = useUser();
+  const all = orders.use();
+  useEffect(() => {
+    if (user) void loadOrders();
+  }, [user]);
+  return useMemo(() => (user ? all.filter((o) => o.userId === user.id) : []), [user, all]);
+}
+
+/** Look up one order of the signed-in customer. */
+export function useOrder(id: string | null | undefined): Order | undefined {
+  const mine = useOrders();
+  return id ? mine.find((o) => o.id === id.trim().toUpperCase()) : undefined;
+}
+
+/* ---------- placing an order ---------- */
 export type PlaceOrderInput = {
   lines: BagLine[];
   address: Omit<Address, "id" | "isDefault">;
@@ -118,85 +197,61 @@ export type PlaceOrderInput = {
 
 export type PlaceResult = { ok: true; order: Order } | { ok: false; error: string };
 
-/** Requires a signed-in customer. Saves the order, empties the bag and returns the order. */
-export function placeOrder(input: PlaceOrderInput): PlaceResult {
-  const user = getUser();
-  if (!user) return { ok: false, error: "Please sign in to place your order." };
-  const sum = bagSummary(input.lines, input.delivery);
-  if (!sum.count) return { ok: false, error: "Your bag is empty." };
-  const promo = input.coupon ? applyCoupon(input.coupon, sum.subtotal) : null;
-  if (promo && !promo.ok) return { ok: false, error: promo.error };
-  const discount = promo && promo.ok ? promo.discount : 0;
-  if (input.payment === "cod" && sum.total - discount >= 10000) return { ok: false, error: "Pay on delivery is available for orders under ₹10,000." };
-  const order: Order = {
-    id: orderId(),
-    userId: user.id,
-    name: input.address.name || user.name,
-    email: user.email,
-    phone: input.address.phone || user.phone,
-    placedAt: Date.now(),
-    lines: sum.items.map((i) => ({
-      slug: i.slug,
-      name: i.product.name,
-      wood: i.product.wood,
-      option: i.option,
-      optionLabel: i.optionValue?.label,
-      qty: i.qty,
-      unitPrice: i.unitPrice,
-      photoId: i.product.shots[0].photo.id,
-      ...(i.note ? { note: i.note } : {}),
-    })),
-    subtotal: sum.subtotal,
-    shipping: DELIVERY[input.delivery].price,
-    total: sum.total - discount,
-    ...(discount ? { coupon: input.coupon!.trim().toUpperCase(), discount } : {}),
-    address: input.address,
+/**
+ * Requires a signed-in customer. The API checks stock, prices and the coupon, saves the order and
+ * returns it; the bag is emptied only when the order is saved.
+ * Online payments are recorded as pending until Razorpay is connected.
+ */
+export async function placeOrder(input: PlaceOrderInput): Promise<PlaceResult> {
+  if (!getUser()) return { ok: false, error: "Please sign in to place your order." };
+  if (!input.lines.length) return { ok: false, error: "Your bag is empty." };
+  const a = input.address;
+  const r = await api<{ order: ApiOrder }>("POST", "/v1/orders", {
+    lines: input.lines.map(({ slug, option, qty, note }) => ({ slug, option: option ?? "", qty, note: note ?? "" })),
+    address: { label: a.label, name: a.name, phone: a.phone, line1: a.line1, line2: a.line2 ?? "", city: a.city, state: a.state, pin: a.pin },
     delivery: input.delivery,
     payment: input.payment,
-    ...(input.giftNote ? { giftNote: input.giftNote } : {}),
-    courier: { name: input.delivery === "express" ? "Blue Dart" : "Delhivery", awb: String(Math.floor(1e10 + Math.random() * 9e10)) },
-  };
-  orders.set((all) => [order, ...all]);
+    giftNote: input.giftNote ?? "",
+    coupon: input.coupon ?? "",
+  });
+  if (!r.ok) return { ok: false, error: r.error.status === 401 ? "Please sign in to place your order." : r.error.message };
+  const order = fromApi(r.data.order);
+  upsert(order);
   bag.clear();
   return { ok: true, order };
 }
 
-/** The signed-in customer's orders, newest first. */
-export function useOrders(): Order[] {
-  const user = useUser();
-  const all = orders.use();
-  return useMemo(() => (user ? all.filter((o) => o.userId === user.id) : []), [user, all]);
-}
-
-/** Look up one order of the signed-in customer. */
-export function useOrder(id: string | null | undefined): Order | undefined {
-  const mine = useOrders();
-  return id ? mine.find((o) => o.id === id.trim().toUpperCase()) : undefined;
-}
-
-/**
- * Public tracking: order number plus the email or phone on the order.
- * The example order always resolves, so the tracker can be tried without buying anything.
- */
-export function findOrder(id: string, emailOrPhone: string): Order | undefined {
-  const key = id.trim().toUpperCase();
-  const contact = emailOrPhone.trim().toLowerCase().replace(/\s/g, "");
-  if (key === EXAMPLE.id && (contact === EXAMPLE.email || contact === EXAMPLE.phone)) return exampleOrder();
-  return orders.get().find((o) => o.id === key && (o.email === contact || o.phone.replace(/\D/g, "").endsWith(contact.replace(/\D/g, "")) && contact.replace(/\D/g, "").length >= 10));
-}
+/* ---------- public tracking ---------- */
 
 /** Shown on every track page as "Try the example". */
 export const EXAMPLE = { id: "SM-2611-0412", email: "guest@example.com", phone: "9876543210" };
 
+/**
+ * Public tracking: order number plus the email or phone on the order. The example order always
+ * resolves, so the tracker can be tried without buying anything. A tracked order carries no
+ * personal details (name, email, address are empty).
+ */
+export async function findOrder(id: string, emailOrPhone: string): Promise<Order | undefined> {
+  const key = id.trim().toUpperCase();
+  const contact = emailOrPhone.trim().toLowerCase().replace(/\s/g, "");
+  if (!key || !contact) return undefined;
+  if (key === EXAMPLE.id && (contact === EXAMPLE.email || contact === EXAMPLE.phone)) return exampleOrder();
+  const mine = orders.get().find((o) => o.id === key && (o.email === contact || o.phone.endsWith(contact.replace(/\D/g, "").slice(-10))));
+  const r = await api<{ order: ApiOrder }>("GET", `/v1/track?id=${encodeURIComponent(key)}&contact=${encodeURIComponent(contact)}`);
+  if (!r.ok) return undefined;
+  const found = fromApi(r.data.order);
+  return mine ? { ...mine, ...found, name: mine.name, email: mine.email, phone: mine.phone, address: mine.address, userId: mine.userId } : found;
+}
+
 function exampleOrder(): Order {
-  // Always 13 minutes old, so it reads "Shipped" with the rest still to come.
+  const placedAt = Date.now() - 2 * DAY;
   return {
     id: EXAMPLE.id,
     userId: "example",
     name: "A. Guest",
     email: EXAMPLE.email,
     phone: EXAMPLE.phone,
-    placedAt: Date.now() - 13 * MIN,
+    placedAt,
     lines: [
       { slug: "r-japa-mala-108", name: "Japa Mala, 108 beads", wood: "red", option: "8-mm", optionLabel: "8 mm", qty: 1, unitPrice: 5600, photoId: "photo-1742219335029-951834824ed2" },
       { slug: "w-chandan-attar", name: "Chandan Attar", wood: "white", option: "6-ml", optionLabel: "6 ml", qty: 1, unitPrice: 4200, photoId: "photo-1695049999693-bf4f95cfae6e" },
@@ -208,6 +263,16 @@ function exampleOrder(): Order {
     delivery: "standard",
     payment: "upi",
     courier: { name: "Delhivery", awb: "48120039175" },
+    fulfilment: "shipped",
+    timeline: [
+      { at: placedAt, kind: "placed", text: "Order placed" },
+      { at: placedAt + 3 * 3_600_000, kind: "confirmed", text: "Confirmed" },
+      { at: placedAt + 20 * 3_600_000, kind: "packed", text: "Packed" },
+      { at: placedAt + 30 * 3_600_000, kind: "shipped", text: "Shipped (Delhivery, AWB 48120039175)" },
+    ],
+    paymentState: "paid",
+    canCancel: false,
+    canReturn: false,
   };
 }
 
@@ -215,54 +280,70 @@ export function formatDate(ms: number, withTime = false) {
   return new Intl.DateTimeFormat("en-IN", withTime ? { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" } : { weekday: "short", day: "numeric", month: "short" }).format(ms);
 }
 
-/* ---------- coupons (mock codes until the backend exists) ---------- */
-export const COUPONS: Record<string, { label: string; pct?: number; flat?: number; min?: number }> = {
-  WELCOME10: { label: "10% off your first order", pct: 10 },
-  CIRCLE500: { label: "₹500 off orders of ₹5,000 or more", flat: 500, min: 5000 },
-  HEARTWOOD15: { label: "15% off orders of ₹15,000 or more", pct: 15, min: 15000 },
-};
-
+/* ---------- coupons ---------- */
 export type CouponResult = { ok: true; code: string; label: string; discount: number } | { ok: false; error: string };
+type CouponRule = { code: string; label: string; kind: "pct" | "flat"; value: number; min: number };
 
+const coupons = new Map<string, CouponRule | string>(); // rule, or the API's error message
+
+/** Checks a code with the API and remembers its rule. Use it when the customer presses Apply. */
+export async function checkCoupon(code: string, subtotal: number): Promise<CouponResult> {
+  const key = code.trim().toUpperCase();
+  if (!key) return { ok: false, error: "Enter a code." };
+  const r = await api<CouponRule & { discount: number }>("POST", "/v1/coupons/check", { code: key, subtotal });
+  if (r.ok) {
+    coupons.set(key, { code: r.data.code, label: r.data.label, kind: r.data.kind, value: r.data.value, min: r.data.min });
+    return { ok: true, code: r.data.code, label: r.data.label, discount: r.data.discount };
+  }
+  // A code that only failed on the bag's size may become valid as the bag grows: keep asking.
+  if (r.error.code !== "offline" && !/needs a bag/.test(r.error.message)) coupons.set(key, r.error.message);
+  return { ok: false, error: r.error.message };
+}
+
+/**
+ * The discount for a code already checked with checkCoupon, recomputed for the current subtotal.
+ * Safe to call while rendering. The API checks the code again when the order is placed.
+ */
 export function applyCoupon(code: string, subtotal: number): CouponResult {
   const key = code.trim().toUpperCase();
-  const c = COUPONS[key];
-  if (!c) return { ok: false, error: "That code isn't valid." };
-  if (c.min && subtotal < c.min) return { ok: false, error: `This code needs a bag of ₹${c.min.toLocaleString("en-IN")} or more.` };
-  const discount = Math.round(c.pct ? (subtotal * c.pct) / 100 : (c.flat ?? 0));
-  return { ok: true, code: key, label: c.label, discount };
+  const c = coupons.get(key);
+  if (!c) return { ok: false, error: "Press Apply to check this code." };
+  if (typeof c === "string") return { ok: false, error: c };
+  if (subtotal < c.min) return { ok: false, error: `This code needs a bag of ₹${c.min.toLocaleString("en-IN")} or more.` };
+  const discount = Math.min(c.kind === "pct" ? Math.round((subtotal * c.value) / 100) : c.value, subtotal);
+  return { ok: true, code: c.code, label: c.label, discount };
 }
 
 /* ---------- after the order ---------- */
-function patchOrder(id: string, fn: (o: Order) => Order) {
-  orders.set((all) => all.map((o) => (o.id === id ? fn(o) : o)));
-}
-
-/** Allowed until the order ships. Returns an error message or null. */
-export function cancelOrder(id: string, now: number): string | null {
-  const o = orders.get().find((x) => x.id === id);
-  if (!o) return "Order not found.";
-  if (o.status) return "This order can no longer be changed.";
-  if (trackingFor(o, now).current >= 3) return "This order has shipped. You can ask for a return once it arrives.";
-  patchOrder(id, (x) => ({ ...x, status: "cancelled" }));
+async function transition(id: string, path: "cancel" | "return", body: unknown): Promise<string | null> {
+  const r = await api<{ order: ApiOrder }>("POST", `/v1/me/orders/${encodeURIComponent(id)}/${path}`, body);
+  if (!r.ok) return r.error.message;
+  upsert(fromApi(r.data.order));
   return null;
 }
 
-/** Allowed within 14 days of delivery. */
-export function requestReturn(id: string, reason: string, now: number): string | null {
-  const o = orders.get().find((x) => x.id === id);
-  if (!o) return "Order not found.";
-  if (o.status) return "This order can no longer be changed.";
-  if (!trackingFor(o, now).delivered) return "Returns open once the order is delivered.";
-  if (!reason.trim()) return "Tell us briefly why, so we can help.";
-  patchOrder(id, (x) => ({ ...x, status: "return-requested", returnReason: reason.trim() }));
-  return null;
+/** Allowed until the order ships. Resolves to an error message or null. */
+export function cancelOrder(id: string, now?: number, reason = ""): Promise<string | null> {
+  void now;
+  return transition(id, "cancel", { reason });
+}
+
+/** Allowed within 14 days of delivery. Resolves to an error message or null. */
+export function requestReturn(id: string, reason: string, now?: number): Promise<string | null> {
+  void now;
+  if (!reason.trim()) return Promise.resolve("Tell us briefly why, so we can help.");
+  return transition(id, "return", { reason: reason.trim() });
 }
 
 /** True when the customer can still cancel. */
-export function canCancel(o: Order, now: number) {
-  return !o.status && trackingFor(o, now).current < 3;
+export function canCancel(o: Order, now?: number) {
+  void now;
+  return o.canCancel;
 }
-export function canReturn(o: Order, now: number) {
-  return !o.status && trackingFor(o, now).delivered;
+export function canReturn(o: Order, now?: number) {
+  void now;
+  return o.canReturn;
 }
+
+/** Reload the customer's orders from the API (after sign-in, or on an orders page). */
+export const refreshOrders = () => loadOrders(true);

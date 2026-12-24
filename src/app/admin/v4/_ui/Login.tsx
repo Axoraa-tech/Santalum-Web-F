@@ -9,6 +9,7 @@ export function Login() {
   const router = useRouter();
   const params = useSearchParams();
   const [email, setEmail] = useState("");
+  const [pass, setPass] = useState("");
   const [error, setError] = useState("");
   const raw = params.get("next") ?? "";
   const next = raw.startsWith(BASE) ? raw : BASE;
@@ -21,13 +22,21 @@ export function Login() {
       </div>
       <form
         className="a4-paper a4-login-card"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
             setError("Enter the email you use at the atelier.");
             return;
           }
-          adminSignIn(email);
+          if (!pass) {
+            setError("Enter your password.");
+            return;
+          }
+          const m = await adminSignIn(email, pass);
+          if (m) {
+            setError(m);
+            return;
+          }
           router.replace(next);
         }}
         noValidate
@@ -56,10 +65,23 @@ export function Login() {
             </small>
           )}
         </div>
+        <div className="a4-field">
+          <label htmlFor="a4-pass">Password</label>
+          <input
+            id="a4-pass"
+            type="password"
+            autoComplete="current-password"
+            value={pass}
+            onChange={(e) => {
+              setPass(e.target.value);
+              setError("");
+            }}
+          />
+        </div>
         <button type="submit" className="a4-btn a4-btn-ink">
           Open the board
         </button>
-        <p className="a4-fine">Preview: any email signs in. Changes stay in this browser.</p>
+        <p className="a4-fine">Atelier staff only. Ask the owner for an account.</p>
       </form>
     </div>
   );

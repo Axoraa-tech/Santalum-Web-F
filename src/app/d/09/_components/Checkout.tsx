@@ -6,7 +6,7 @@ import { Photo } from "@/components/Photo";
 import { signOut, useUser, type Address } from "@/lib/shop/account";
 import { bag, bagSummary, DELIVERY, useBag, type BagItem, type DeliveryId } from "@/lib/shop/bag";
 import { CONTENT } from "@/lib/shop/content";
-import { applyCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
+import { applyCoupon, checkCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR } from "@/lib/shop/products";
 import { useHydrated } from "@/lib/shop/store";
 import s from "../styles";
@@ -35,13 +35,18 @@ export function CheckoutDawn() {
   const [code, setCode] = useState("");
   const [applied, setApplied] = useState<string | null>(null);
   const [codeErr, setCodeErr] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [placing, setPlacing] = useState(false);
 
   const sum = bagSummary(hydrated ? lines : [], delivery);
   const promo = applied ? applyCoupon(applied, sum.subtotal) : null;
   const discount = promo && promo.ok ? promo.discount : 0;
   const total = sum.total - discount;
-  const tryCode = () => {
-    const r = applyCoupon(code, sum.subtotal);
+  const tryCode = async () => {
+    if (checking) return;
+    setChecking(true);
+    const r = await checkCoupon(code, sum.subtotal);
+    setChecking(false);
     if (r.ok) {
       setApplied(r.code);
       setCodeErr(null);
@@ -57,9 +62,11 @@ export function CheckoutDawn() {
   const step = !signedIn ? 1 : !addrDone || !address ? 2 : !payDone ? 3 : 4;
   const state = (n: number) => (n < step ? "done" : n === step ? "open" : "locked");
 
-  const place = () => {
-    if (!address) return;
-    const r = placeOrder({ lines, address, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: promo && promo.ok ? promo.code : undefined });
+  const place = async () => {
+    if (!address || placing) return;
+    setPlacing(true);
+    const r = await placeOrder({ lines, address, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: promo && promo.ok ? promo.code : undefined });
+    setPlacing(false);
     if (!r.ok) {
       setError(r.error);
       return;
@@ -252,8 +259,8 @@ export function CheckoutDawn() {
                           {error}
                         </p>
                       )}
-                      <button type="button" onClick={place} className={`${s.btn} w-full justify-between sm:w-auto sm:min-w-[22rem]`}>
-                        <span>Place order</span>
+                      <button type="button" onClick={place} disabled={placing} className={`${s.btn} w-full justify-between sm:w-auto sm:min-w-[22rem]`}>
+                        <span>{placing ? "Placing order…" : "Place order"}</span>
                         <span className={`${s.tab} opacity-75`}>{formatINR(total)}</span>
                       </button>
                     </div>
@@ -326,14 +333,11 @@ export function CheckoutDawn() {
                             error={codeErr}
                             className="flex-1"
                           />
-                          <button type="submit" disabled={!code.trim()} className={`${s.ghost} mb-1 min-h-[2.75rem] shrink-0 px-5 text-[14px]`}>
+                          <button type="submit" disabled={!code.trim() || checking} className={`${s.ghost} mb-1 min-h-[2.75rem] shrink-0 px-5 text-[14px]`}>
                             Apply
                           </button>
                         </form>
                       )}
-                      <p className="mt-3 text-[13px] leading-[1.55] text-[var(--muted)]">
-                        Preview codes: <span className={s.tab}>WELCOME10</span>, <span className={s.tab}>CIRCLE500</span>, <span className={s.tab}>HEARTWOOD15</span>.
-                      </p>
                     </div>
                   </div>
                 </div>

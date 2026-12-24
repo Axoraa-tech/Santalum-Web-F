@@ -26,11 +26,15 @@ export function TrackLog() {
   const [contact, setContact] = useState("");
   const [errors, setErrors] = useState<{ id?: string; contact?: string }>({});
   const [looked, setLooked] = useState<Shown>(null);
+  const [looking, setLooking] = useState(false);
 
   const shown: Shown = looked ?? (own ? { order: own, isPublic: false } : null);
 
-  const lookup = (orderId: string, who: string) => {
-    const found = findOrder(orderId, who);
+  const lookup = async (orderId: string, who: string) => {
+    if (looking) return;
+    setLooking(true);
+    const found = await findOrder(orderId, who);
+    setLooking(false);
     if (!found) return setLooked("missing");
     setLooked({ order: found, isPublic: !(user && found.userId === user.id) });
     requestAnimationFrame(() => document.getElementById("log")?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -100,7 +104,7 @@ export function TrackLog() {
             />
           </div>
           <div className="x5c-formActions">
-            <button type="submit" className="x5c-place x5c-placeSmall">
+            <button type="submit" className="x5c-place x5c-placeSmall" disabled={looking}>
               <span>Open the log</span>
               <span>{/^SM-\d{4}-\d{4}$/.test(id.trim()) ? id.trim() : "Six stages"}</span>
             </button>

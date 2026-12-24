@@ -5,7 +5,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { saveAddress, signOut, useUser, type User } from "@/lib/shop/account";
 import { bagSummary, DELIVERY, useBag, type BagItem, type DeliveryId } from "@/lib/shop/bag";
 import { CONTENT } from "@/lib/shop/content";
-import { applyCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
+import { applyCoupon, checkCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR } from "@/lib/shop/products";
 import { useHydrated } from "@/lib/shop/store";
 import { useWood } from "@/lib/wood";
@@ -76,27 +76,44 @@ function Flow({ user, onPlaced }: { user: User | null; onPlaced: (o: Order) => v
   const [error, setError] = useState<string | null>(null);
   const [codeInput, setCodeInput] = useState("");
   const [code, setCode] = useState("");
+  const [codeErr, setCodeErr] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [placing, setPlacing] = useState(false);
   const sum = bagSummary(lines, delivery);
   const promo = code ? applyCoupon(code, sum.subtotal) : null;
   const discount = promo?.ok ? promo.discount : 0;
   const total = sum.total - discount;
   const codOk = total < COD_LIMIT;
-  const applyCode = (e: FormEvent<HTMLFormElement>) => {
+  const applyCode = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setCode(codeInput.trim().toUpperCase());
+    if (checking) return;
+    const v = codeInput.trim().toUpperCase();
+    if (!v) {
+      setCodeErr(null);
+      return setCode("");
+    }
+    setChecking(true);
+    const r = await checkCoupon(v, sum.subtotal);
+    setChecking(false);
+    if (!r.ok) return setCodeErr(r.error);
+    setCodeErr(null);
+    setCode(v);
   };
   const pay = payment === "cod" && !codOk ? "upi" : payment;
 
   const saved = user?.addresses.find((a) => a.id === addrId);
   const address: AddressDraft | null = saved ?? (addrId === "new" ? draft : null);
 
-  const place = () => {
+  const place = async () => {
+    if (placing) return;
     if (!address) {
       setStep(2);
       return;
     }
     const { label, name, phone, line1, line2, city, state, pin } = address;
-    const r = placeOrder({ lines, address: { label, name, phone, line1, line2, city, state, pin }, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(true);
+    const r = await placeOrder({ lines, address: { label, name, phone, line1, line2, city, state, pin }, delivery, payment: pay, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(false);
     if (!r.ok) {
       setError(r.error);
       return;
@@ -309,7 +326,7 @@ function Flow({ user, onPlaced }: { user: User | null; onPlaced: (o: Order) => v
                       place();
                     }}
                   >
-                    <Submit note={formatINR(total)}>Place the order</Submit>
+                    <Submit pending={placing} note={formatINR(total)}>Place the order</Submit>
                   </form>
                 </div>
               )}
@@ -333,7 +350,7 @@ function Flow({ user, onPlaced }: { user: User | null; onPlaced: (o: Order) => v
                   autoCapitalize="characters"
                   spellCheck={false}
                   placeholder="WELCOME10"
-                  aria-invalid={promo && !promo.ok ? true : undefined}
+                  aria-invalid={codeErr || (promo && !promo.ok) ? true : undefined}
                   aria-describedby="k10-co-code-n"
                   className={`${k.field} min-w-0 flex-1 uppercase tabular-nums`}
                 />
@@ -343,6 +360,7 @@ function Flow({ user, onPlaced }: { user: User | null; onPlaced: (o: Order) => v
                     onClick={() => {
                       setCode("");
                       setCodeInput("");
+                      setCodeErr(null);
                     }}
                     data-ghost
                     className={k.mini}
@@ -350,13 +368,13 @@ function Flow({ user, onPlaced }: { user: User | null; onPlaced: (o: Order) => v
                     Remove
                   </button>
                 ) : (
-                  <button type="submit" className={k.mini}>
+                  <button type="submit" disabled={checking} className={k.mini}>
                     Apply
                   </button>
                 )}
               </div>
-              <p id="k10-co-code-n" className={`${promo && !promo.ok ? k.err : `${k.mono} text-[var(--k10-grey)]`} mt-2`} aria-live="polite">
-                {promo ? (promo.ok ? `${promo.code}: ${promo.label}. You save ${formatINR(promo.discount)}.` : promo.error) : "Preview codes: WELCOME10, CIRCLE500, HEARTWOOD15."}
+              <p id="k10-co-code-n" className={`${codeErr || (promo && !promo.ok) ? k.err : `${k.mono} text-[var(--k10-grey)]`} mt-2`} aria-live="polite">
+                {codeErr ?? (promo ? (promo.ok ? `${promo.code}: ${promo.label}. You save ${formatINR(promo.discount)}.` : promo.error) : null)}
               </p>
             </form>
           </div>

@@ -5,7 +5,7 @@ import type { Badge, CategoryId, Tone, Wood } from "@/lib/shop/products";
 
 /* ---------- orders ---------- */
 export type AdminStatus = "new" | "confirmed" | "packed" | "shipped" | "delivered" | "cancelled" | "return-requested" | "returned";
-export type PaymentState = "paid" | "cod-pending" | "cod-collected" | "refunded" | "part-refunded";
+export type PaymentState = "pending" | "paid" | "cod-pending" | "cod-collected" | "refunded" | "part-refunded";
 
 export type EventKind =
   | "placed"
@@ -24,8 +24,8 @@ export type TimelineEvent = { at: number; kind: EventKind; text: string; by?: st
 
 export type AdminOrder = {
   id: string;
-  /** "mock" orders are generated for the preview; "preview" orders were placed on the shop in this browser. */
-  source: "mock" | "preview";
+  /** "live" orders come from Santalum-B; "mock" and "preview" were the browser-only preview. */
+  source: "mock" | "preview" | "live";
   customerId: string;
   name: string;
   email: string;
@@ -66,7 +66,7 @@ export type OrderPatch = {
 export type CustomerAddress = Omit<Address, "id"> & { id: string };
 export type AdminCustomer = {
   id: string;
-  source: "mock" | "preview";
+  source: "mock" | "preview" | "live";
   name: string;
   email: string;
   phone: string;

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { saveAddress, signOut, useUser, type Address } from "@/lib/shop/account";
 import { bagSummary, DELIVERY, useBag, type DeliveryId } from "@/lib/shop/bag";
-import { applyCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type CouponResult, type Order, type PaymentId } from "@/lib/shop/orders";
+import { applyCoupon, checkCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, type CouponResult, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR } from "@/lib/shop/products";
 import { useHydrated } from "@/lib/shop/store";
 import { AddressForm, AddressLines, type AddressDraft } from "../account/AddressForm";
@@ -80,6 +80,8 @@ export function CheckoutView() {
   const [code, setCode] = useState("");
   const [applied, setApplied] = useState<string | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [placing, setPlacing] = useState(false);
   const stepEls = useRef<Partial<Record<Step, HTMLLIElement | null>>>({});
   const shownStep = useRef<Step | null>(null);
   const openStep: Step = !user ? "account" : step;
@@ -100,8 +102,12 @@ export function CheckoutView() {
     setCode,
     promo,
     error: couponError,
-    apply: () => {
-      const res = applyCoupon(code, sum.subtotal);
+    checking,
+    apply: async () => {
+      if (checking) return;
+      setChecking(true);
+      const res = await checkCoupon(code, sum.subtotal);
+      setChecking(false);
       if (!res.ok) return setCouponError(res.error);
       setCouponError(null);
       setApplied(res.code);
@@ -149,9 +155,12 @@ export function CheckoutView() {
     go("review");
   };
 
-  const place = () => {
+  const place = async () => {
+    if (placing) return;
     if (!address) return go("address");
-    const r = placeOrder({ lines, address, delivery, payment, giftNote: gift && giftNote.trim() ? giftNote.trim() : undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(true);
+    const r = await placeOrder({ lines, address, delivery, payment, giftNote: gift && giftNote.trim() ? giftNote.trim() : undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(false);
     if (!r.ok) return setError(r.error);
     setPlaced(r.order);
     setStep("address");
@@ -361,8 +370,8 @@ export function CheckoutView() {
                             </p>
                           )}
                           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                            <Pill size="lg" onClick={place} className="justify-between! sm:min-w-[22rem]">
-                              <span>Place order</span>
+                            <Pill size="lg" onClick={place} disabled={placing} className="justify-between! sm:min-w-[22rem]">
+                              <span>{placing ? "Placing order…" : "Place order"}</span>
                               <span className="tabular-nums opacity-80">{formatINR(total)}</span>
                             </Pill>
                             <p className="text-[13px] leading-snug text-(--mz-ink-3)">No money is taken. The order is saved to your account in this browser.</p>
@@ -395,7 +404,7 @@ function Shell({ children, aside }: { children: ReactNode; aside: ReactNode }) {
   );
 }
 
-type CouponBox = { code: string; setCode: (v: string) => void; promo: CouponResult | null; error: string | null; apply: () => void; remove: () => void };
+type CouponBox = { code: string; setCode: (v: string) => void; promo: CouponResult | null; error: string | null; checking: boolean; apply: () => void; remove: () => void };
 
 function Summary({ sum, delivery, coupon, total }: { sum: ReturnType<typeof bagSummary>; delivery: DeliveryId; coupon: CouponBox; total: number }) {
   const ok = coupon.promo?.ok ? coupon.promo : null;
@@ -462,20 +471,16 @@ function Summary({ sum, delivery, coupon, total }: { sum: ReturnType<typeof bagS
                 autoComplete="off"
                 autoCapitalize="characters"
                 aria-invalid={coupon.error ? true : undefined}
-                aria-describedby={coupon.error ? "mz-coupon-err" : "mz-coupon-hint"}
+                aria-describedby={coupon.error ? "mz-coupon-err" : undefined}
                 className="h-full min-w-0 flex-1 bg-transparent text-[16px] uppercase outline-none placeholder:normal-case placeholder:text-(--mz-ink-3)"
               />
-              <Pill type="submit" size="sm" disabled={!coupon.code.trim()}>
+              <Pill type="submit" size="sm" disabled={!coupon.code.trim() || coupon.checking}>
                 Apply
               </Pill>
             </div>
-            {coupon.error ? (
+            {coupon.error && (
               <p id="mz-coupon-err" role="alert" className="mt-2 px-5 text-[13px] text-(--mz-accent-deep)">
                 {coupon.error}
-              </p>
-            ) : (
-              <p id="mz-coupon-hint" className="mt-2 px-5 text-[13px] text-(--mz-ink-3)">
-                Preview codes: WELCOME10, CIRCLE500, HEARTWOOD15.
               </p>
             )}
           </form>

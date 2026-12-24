@@ -21,11 +21,12 @@ export function Login() {
     if (hydrated && session) router.replace(next);
   }, [hydrated, session, next, router]);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter an email address, for example lakshmi@santalum.in.");
     if (!password) return setError("Enter your password.");
-    adminSignIn(email);
+    const m = await adminSignIn(email, password);
+    if (m) return setError(m);
     router.replace(next);
   }
 

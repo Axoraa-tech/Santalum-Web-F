@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { getOption, getProduct, priceOf, type Product, type OptionValue, type Tone } from "./products";
 import { createStore } from "./store";
+import { getUser } from "./account";
+import { api } from "../api";
 
 /**
  * The bag. Lines hold a product slug, an option id (size, weight, volume) and a quantity.
@@ -120,4 +122,19 @@ export function onFlight(cb: (f: Flight) => void) {
   return () => {
     flightListeners.delete(cb);
   };
+}
+
+/* ---------- keep a copy on the server while signed in ---------- */
+// The API keeps the signed-in customer's bag so the studio can follow up on a bag left behind
+// (only for customers who agreed to hear from the studio). The bag itself stays in this browser.
+let bagTimer: number | undefined;
+if (typeof window !== "undefined") {
+  store.subscribe(() => {
+    window.clearTimeout(bagTimer);
+    bagTimer = window.setTimeout(() => {
+      if (!getUser()) return;
+      const lines = store.get().map(({ slug, option, qty, note }) => ({ slug, option, qty, note }));
+      void api("PUT", "/v1/me/bag", { lines });
+    }, 1500);
+  });
 }

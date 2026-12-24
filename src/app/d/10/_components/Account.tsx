@@ -123,6 +123,7 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
   const [mode, setMode] = useState<"cancel" | "return" | null>(null);
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const t = now ? trackingFor(o, now) : null;
   const stage = o.status === "cancelled" ? "Cancelled" : o.status === "return-requested" ? "Return requested" : t ? STAGES[t.current].label : "Order placed";
   const live = !o.status && t && !t.delivered;
@@ -130,16 +131,20 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
   const cancelOk = now !== null && canCancel(o, now);
   const returnOk = now !== null && canReturn(o, now);
 
-  const doCancel = () => {
-    if (now === null) return;
-    const r = cancelOrder(o.id, now);
+  const doCancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await cancelOrder(o.id);
+    setBusy(false);
     setErr(r);
     if (!r) setMode(null);
   };
-  const doReturn = (e: FormEvent<HTMLFormElement>) => {
+  const doReturn = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (now === null) return;
-    const r = requestReturn(o.id, reason, now);
+    if (busy) return;
+    setBusy(true);
+    const r = await requestReturn(o.id, reason);
+    setBusy(false);
     setErr(r);
     if (!r) setMode(null);
   };
@@ -202,7 +207,7 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
           <p className={`${k.disp} whitespace-normal text-[length:clamp(24px,2.4vw,36px)] leading-[0.95] [font-variation-settings:'wdth'_80,'wght'_720]`}>
             Cancel {o.id}? It has not shipped yet.
           </p>
-          <button type="button" onClick={doCancel} className={k.mini}>
+          <button type="button" onClick={doCancel} disabled={busy} className={k.mini}>
             Yes, cancel it
           </button>
           <button type="button" onClick={() => setMode(null)} className={`${k.mono} ${k.link}`}>
@@ -223,7 +228,7 @@ function OrderRow({ o, now }: { o: Order; now: number | null }) {
             aria-describedby={err ? `k10-ret-${o.id}-e` : undefined}
             className={`${k.field} resize-none !text-[length:clamp(20px,2vw,28px)]`}
           />
-          <button type="submit" className={`${k.mini} justify-self-start`}>
+          <button type="submit" disabled={busy} className={`${k.mini} justify-self-start`}>
             Ask for the return
           </button>
         </form>

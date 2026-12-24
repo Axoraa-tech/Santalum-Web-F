@@ -5,7 +5,7 @@ import { useState } from "react";
 import { adminSignIn } from "../../_data/store";
 import { BASE } from "./kit";
 
-/** The flyleaf: the book's title page, where the keeper signs in. Any email opens it (preview). */
+/** The flyleaf: the book's title page, where the keeper signs in. Staff sign in with their own email and password. */
 export function Flyleaf() {
   const router = useRouter();
   const params = useSearchParams();
@@ -19,11 +19,12 @@ export function Flyleaf() {
     <div className="a2-fly">
       <form
         className="a2-fly-leaf"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr("Write an email address, e.g. lakshmi@santalum.in");
-          if (!pass) return setErr("Write any password. This preview does not check it.");
-          adminSignIn(email);
+          if (!pass) return setErr("Write your password.");
+          const m = await adminSignIn(email, pass);
+          if (m) return setErr(m);
           router.replace(dest);
         }}
       >

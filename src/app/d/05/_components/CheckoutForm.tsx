@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { signOut, useUser } from "@/lib/shop/account";
 import { bagItems, bagSummary, DELIVERY, useBag, type DeliveryId } from "@/lib/shop/bag";
-import { applyCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, useOrders, type CouponResult, type Order, type PaymentId } from "@/lib/shop/orders";
+import { applyCoupon, checkCoupon, formatDate, PAYMENTS, placeOrder, trackingFor, useOrders, type CouponResult, type Order, type PaymentId } from "@/lib/shop/orders";
 import { formatINR, getProduct } from "@/lib/shop/products";
 import { useHydrated } from "@/lib/shop/store";
 import { SlipLines } from "./BagSlip";
@@ -47,6 +47,8 @@ export function CheckoutForm() {
   const [placed, setPlaced] = useState<Order | null>(null);
   const [code, setCode] = useState("");
   const [codeErr, setCodeErr] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [placing, setPlacing] = useState(false);
   const applied = useAppliedCode();
   const past = useOrders().filter((o) => o.status !== "cancelled").length;
 
@@ -72,11 +74,13 @@ export function CheckoutForm() {
   const signedIn = hydrated && !!user;
   const ready = signedIn && !!chosen && !payBlocked && sum.count > 0;
 
-  const place = () => {
-    if (!chosen) return;
+  const place = async () => {
+    if (!chosen || placing) return;
     // the order keeps the address as written, without the file's own id
     const { label, name, phone, line1, line2, city, state, pin } = chosen;
-    const r = placeOrder({ lines, address: { label, name, phone, line1, line2, city, state, pin }, delivery, payment, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(true);
+    const r = await placeOrder({ lines, address: { label, name, phone, line1, line2, city, state, pin }, delivery, payment, giftNote: gift.trim() || undefined, coupon: promo?.ok ? promo.code : undefined });
+    setPlacing(false);
     if (!r.ok) {
       setError(r.error);
       return;
@@ -148,9 +152,14 @@ export function CheckoutForm() {
           <form
             className="x5c-code"
             data-applied={promo?.ok || undefined}
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
+              if (checking) return;
               if (!code.trim()) return setCodeErr("Type the code first.");
+              setChecking(true);
+              const asked = await checkCoupon(code, sum.subtotal);
+              setChecking(false);
+              if (!asked.ok) return setCodeErr(asked.error);
               const r = check(code);
               if (!r.ok) return setCodeErr(r.error);
               setCodeErr(null);
@@ -190,7 +199,7 @@ export function CheckoutForm() {
                   Remove
                 </button>
               ) : (
-                <button type="submit" className="x5-addSmall">
+                <button type="submit" className="x5-addSmall" disabled={checking}>
                   Apply
                 </button>
               )}
@@ -373,8 +382,8 @@ export function CheckoutForm() {
               {error}
             </p>
           )}
-          <button type="button" className="x5c-place" disabled={!ready} onClick={place}>
-            <span>Place the order</span>
+          <button type="button" className="x5c-place" disabled={!ready || placing} onClick={place}>
+            <span>{placing ? "Placing order…" : "Place the order"}</span>
             <span>{formatINR(total)}</span>
           </button>
           <p className="x5c-fine">Every piece leaves the workshop with its record. You can follow the order in the dispatch log.</p>

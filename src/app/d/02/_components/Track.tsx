@@ -191,16 +191,20 @@ export function Track() {
   const [contact, setContact] = useState("");
   const [err, setErr] = useState<{ id?: string | null; contact?: string | null }>({});
   const [found, setFound] = useState<Found | "none" | null>(null);
+  const [looking, setLooking] = useState(false);
 
   // ?o= naming the visitor's own order shows it straight away
   const ownFromUrl = hydrated && o ? mine.find((x) => x.id === o.trim().toUpperCase()) : undefined;
   const live = (f: Found): Found => (f.own ? { ...f, order: mine.find((x) => x.id === f.order.id) ?? f.order } : f);
   const shown: Found | "none" | null = found ? (found === "none" ? "none" : live(found)) : ownFromUrl ? { order: ownFromUrl, own: true } : null;
 
-  const lookup = (oid: string, c: string) => {
+  const lookup = async (oid: string, c: string) => {
+    if (looking) return;
     const own = user ? mine.find((x) => x.id === oid.trim().toUpperCase()) : undefined;
     if (own) return setFound({ order: own, own: true });
-    const hit = findOrder(oid, c);
+    setLooking(true);
+    const hit = await findOrder(oid, c);
+    setLooking(false);
     setFound(hit ? { order: hit, own: false } : "none");
   };
   const submit = (e: FormEvent) => {
@@ -231,7 +235,7 @@ export function Track() {
             {(a) => <input id={a.id} aria-describedby={a.describedBy} aria-invalid={a.invalid} value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="email" className={s.stIn} />}
           </Station>
           <div className="flex flex-wrap gap-3 pt-2">
-            <button type="submit" className="group flex h-14 flex-1 items-center justify-between gap-4 rounded-full bg-[var(--o-ink)] pl-7 pr-2 text-[15px] font-semibold text-white transition-colors hover:bg-black active:scale-[0.99]">
+            <button type="submit" disabled={looking} className="group flex h-14 flex-1 items-center justify-between gap-4 rounded-full bg-[var(--o-ink)] pl-7 pr-2 text-[15px] font-semibold text-white transition-colors hover:bg-black active:scale-[0.99] disabled:opacity-40">
               Find the order
               <span className="grid size-10 place-items-center rounded-full bg-[var(--m-accent)] transition-transform group-hover:rotate-90">
                 <ArrowIcon />

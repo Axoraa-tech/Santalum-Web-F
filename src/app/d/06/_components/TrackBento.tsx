@@ -32,11 +32,15 @@ function Tracker() {
   const [id, setId] = useState(params.get("o") ?? "");
   const [contact, setContact] = useState("");
   const [found, setFound] = useState<Found>(null);
+  const [looking, setLooking] = useState(false);
   const fromUrl = hydrated ? mine.find((o) => o.id === (params.get("o") ?? "").trim().toUpperCase()) : undefined;
   const shown: Found = found ?? (fromUrl ? { order: fromUrl, open: false } : null);
 
-  const look = (oid: string, c: string) => {
-    const o = findOrder(oid, c);
+  const look = async (oid: string, c: string) => {
+    if (looking) return;
+    setLooking(true);
+    const o = await findOrder(oid, c);
+    setLooking(false);
     setFound(o ? { order: o, open: o.userId !== user?.id } : "missing");
   };
   const submit = (e: FormEvent) => {
@@ -55,7 +59,7 @@ function Tracker() {
           <p className="text-[18px] font-medium tracking-[-0.02em]">Look it up</p>
           <Field label="Order number" value={id} onChange={(e) => setId(e.target.value)} placeholder="SM-2611-0000" autoComplete="off" spellCheck={false} className="[&_input]:font-[family-name:var(--font-martian)] [&_input]:uppercase" />
           <Field label="Email or mobile" value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="email" />
-          <button type="submit" className={cx(s.btn, "mt-auto")}>
+          <button type="submit" className={cx(s.btn, "mt-auto")} disabled={looking}>
             Track
           </button>
         </form>

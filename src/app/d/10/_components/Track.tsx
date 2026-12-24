@@ -33,18 +33,22 @@ export function Track({ o }: { o: string | null }) {
   const [id, setId] = useState(o ?? "");
   const [contact, setContact] = useState("");
   const [errs, setErrs] = useState<{ id?: string; contact?: string }>({});
+  const [looking, setLooking] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
 
   const result = found && found !== "none" ? found : own && found === null ? { order: own, pub: false } : null;
 
-  const lookup = (orderId: string, who: string) => {
+  const lookup = async (orderId: string, who: string) => {
+    if (looking) return;
     const e = {
       id: orderId.trim() ? undefined : "Please enter the order number. It starts with SM-.",
       contact: who.trim() ? undefined : "Please enter the email or mobile number on the order.",
     };
     setErrs(e);
     if (e.id || e.contact) return;
-    const hit = findOrder(orderId, who);
+    setLooking(true);
+    const hit = await findOrder(orderId, who);
+    setLooking(false);
     setFound(hit ? { order: hit, pub: hit.userId !== user?.id } : "none");
     window.scrollTo({ top: 0 });
   };
@@ -97,7 +101,7 @@ export function Track({ o }: { o: string | null }) {
               />
               <Field label="Email or mobile on the order" name="contact" autoComplete="email" spellCheck={false} value={contact} onChange={(e) => setContact(e.target.value)} error={errs.contact} />
             </div>
-            <Submit>Track</Submit>
+            <Submit pending={looking}>Track</Submit>
           </form>
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
             <button type="button" onClick={example} data-ghost className={k.mini}>
