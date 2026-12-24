@@ -1,0 +1,540 @@
+/*
+ * Design 01, Lathe: a workshop sheet, graphite ink, steel grey and hairlines.
+ * Two palettes. Red sandalwood: a warm rose-linen sheet, red-brown graphite, brick accent.
+ * White sandalwood: pale ivory-gold, sepia graphite, brass accent. The colours are registered
+ * so the whole sheet eases from one wood to the other.
+ */
+@property --l01-paper { syntax: "<color>"; inherits: true; initial-value: #f5f0ee; }
+@property --l01-paper-2 { syntax: "<color>"; inherits: true; initial-value: #ebe2df; }
+@property --l01-paper-3 { syntax: "<color>"; inherits: true; initial-value: #ddd1cd; }
+@property --l01-sheet { syntax: "<color>"; inherits: true; initial-value: #fbf8f7; }
+@property --l01-ink { syntax: "<color>"; inherits: true; initial-value: #221715; }
+@property --l01-ink-2 { syntax: "<color>"; inherits: true; initial-value: #574542; }
+@property --l01-steel { syntax: "<color>"; inherits: true; initial-value: #7a6864; }
+@property --l01-accent { syntax: "<color>"; inherits: true; initial-value: #9b3520; }
+@property --l01-accent-deep { syntax: "<color>"; inherits: true; initial-value: #5e1d10; }
+@property --l01-accent-soft { syntax: "<color>"; inherits: true; initial-value: #f1dcd4; }
+@property --l01-plate-a { syntax: "<color>"; inherits: true; initial-value: #ebe6e3; }
+@property --l01-plate-b { syntax: "<color>"; inherits: true; initial-value: #dcd5d1; }
+@property --l01-plate-c { syntax: "<color>"; inherits: true; initial-value: #e5dfdc; }
+@property --l01-screw { syntax: "<color>"; inherits: true; initial-value: #b9b3b0; }
+
+.l01 {
+  /* Red sandalwood (default) */
+  --l01-paper: #f5f0ee;
+  --l01-paper-2: #ebe2df;
+  --l01-paper-3: #ddd1cd;
+  --l01-sheet: #fbf8f7;
+  --l01-ink: #221715;
+  --l01-ink-2: #574542;
+  --l01-steel: #7a6864;
+  --l01-accent: #9b3520;
+  --l01-accent-deep: #5e1d10;
+  --l01-accent-soft: #f1dcd4;
+  /* The spec plate: brushed steel with a warm cast. */
+  --l01-plate-a: #ebe6e3;
+  --l01-plate-b: #dcd5d1;
+  --l01-plate-c: #e5dfdc;
+  --l01-screw: #b9b3b0;
+
+  --paper: var(--l01-paper);
+  --paper-2: var(--l01-paper-2);
+  --paper-3: var(--l01-paper-3);
+  --sheet: var(--l01-sheet);
+  --ink: var(--l01-ink);
+  --ink-2: var(--l01-ink-2);
+  --steel: var(--l01-steel);
+  --accent: var(--l01-accent);
+  --accent-deep: var(--l01-accent-deep);
+  --accent-soft: var(--l01-accent-soft);
+  --m-accent: var(--l01-accent);
+  --m-accent-soft: var(--l01-accent-soft);
+  --hair: color-mix(in srgb, var(--l01-ink) 11%, transparent);
+  --hair-2: color-mix(in srgb, var(--l01-ink) 21%, transparent);
+  --wash: color-mix(in srgb, var(--l01-ink) 4%, transparent);
+  --wash-2: color-mix(in srgb, var(--l01-ink) 8%, transparent);
+  --wash-3: color-mix(in srgb, var(--l01-ink) 13%, transparent);
+  --glass: color-mix(in srgb, var(--l01-paper) 90%, transparent);
+  --ok: #3d6b3a;
+  --bad: #b4271b;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--f01-archivo), ui-sans-serif, system-ui, sans-serif;
+  font-variation-settings: "wdth" 100;
+  min-height: 100svh;
+  overflow-x: clip;
+  transition:
+    --l01-paper 0.9s var(--ease),
+    --l01-paper-2 0.9s var(--ease),
+    --l01-paper-3 0.9s var(--ease),
+    --l01-sheet 0.9s var(--ease),
+    --l01-ink 0.9s var(--ease),
+    --l01-ink-2 0.9s var(--ease),
+    --l01-steel 0.9s var(--ease),
+    --l01-accent 0.9s var(--ease),
+    --l01-accent-deep 0.9s var(--ease),
+    --l01-accent-soft 0.9s var(--ease),
+    --l01-plate-a 0.9s var(--ease),
+    --l01-plate-b 0.9s var(--ease),
+    --l01-plate-c 0.9s var(--ease),
+    --l01-screw 0.9s var(--ease);
+}
+/* White sandalwood */
+html[data-wood="white"] .l01 {
+  --l01-paper: #f6f2e8;
+  --l01-paper-2: #ece5d5;
+  --l01-paper-3: #dfd5c0;
+  --l01-sheet: #fcfaf3;
+  --l01-ink: #2a2318;
+  --l01-ink-2: #5e533f;
+  --l01-steel: #7d7058;
+  --l01-accent: #a07330;
+  --l01-accent-deep: #6b4a1c;
+  --l01-accent-soft: #efe3cc;
+  /* The spec plate turns to brushed brass. */
+  --l01-plate-a: #eee2c6;
+  --l01-plate-b: #dcc89f;
+  --l01-plate-c: #e8d9b6;
+  --l01-screw: #c7ad78;
+}
+.l01 ::selection {
+  background: var(--accent);
+  color: var(--paper);
+}
+.l01 :focus-visible {
+  outline: 2px solid var(--m-accent);
+  outline-offset: 3px;
+}
+
+.l01 .l01-mono {
+  font-family: var(--f01-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variation-settings: normal;
+  letter-spacing: 0;
+}
+.l01 .l01-x110 {
+  font-stretch: 110%;
+  font-variation-settings: "wdth" 110;
+}
+.l01 .l01-x125 {
+  font-stretch: 125%;
+  font-variation-settings: "wdth" 125;
+}
+
+/* Primary action: a graphite machine button with an indicator lamp in the wood's accent. */
+.l01 .l01-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 2.9rem;
+  padding: 0 1.25rem 0 1rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 15px;
+  font-weight: 500;
+  transition:
+    transform 0.35s var(--ease),
+    background-color 0.25s var(--ease);
+}
+.l01 .l01-btn::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--m-accent);
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.1);
+  transition: transform 0.35s var(--ease);
+}
+.l01 .l01-btn:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--accent));
+}
+.l01 .l01-btn:hover::before {
+  transform: scale(1.35);
+}
+.l01 .l01-btn:active {
+  transform: scale(0.97);
+}
+.l01 .l01-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Secondary: outlined, same shape. */
+.l01 .l01-btn-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.9rem;
+  padding: 0 1.2rem;
+  border-radius: 999px;
+  border: 1px solid var(--hair-2);
+  color: var(--ink);
+  font-size: 15px;
+  transition:
+    border-color 0.25s var(--ease),
+    background-color 0.25s var(--ease),
+    transform 0.35s var(--ease);
+}
+.l01 .l01-btn-line:hover {
+  border-color: var(--ink);
+  background: var(--wash);
+}
+.l01 .l01-btn-line:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.l01 .l01-btn-line:active {
+  transform: scale(0.97);
+}
+
+/* Mono text link with a ruled underline that slides on hover. */
+.l01 .l01-link {
+  font-family: var(--f01-mono), ui-monospace, monospace;
+  font-size: 13px;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1px no-repeat;
+  padding-bottom: 2px;
+  transition:
+    background-size 0.35s var(--ease),
+    color 0.2s;
+}
+.l01 .l01-link:hover {
+  color: var(--m-accent);
+  background-size: 40% 1px;
+}
+.l01 .l01-link:active {
+  opacity: 0.7;
+}
+
+/* Hatching for section views in drawings. */
+.l01 .l01-hatch {
+  background-image: repeating-linear-gradient(-45deg, var(--hair-2) 0 1px, transparent 1px 6px);
+}
+
+/* The work-order and inspection sheets: paper with a faint 5 mm grid. */
+.l01 .l01-sheet {
+  background-color: var(--sheet);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--l01-ink) 4%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--l01-ink) 4%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Inputs on the work-order form: ruled lines, mono labels. */
+.l01 .l01-field {
+  display: block;
+  position: relative;
+}
+.l01 .l01-field input,
+.l01 .l01-field select,
+.l01 .l01-field textarea {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--hair-2);
+  padding: 1.55rem 0 0.55rem;
+  font-size: 16px;
+  color: var(--ink);
+  border-radius: 0;
+  outline: none;
+  transition: border-color 0.2s;
+  appearance: none;
+}
+.l01 .l01-field textarea {
+  resize: none;
+}
+.l01 .l01-field input:focus,
+.l01 .l01-field select:focus,
+.l01 .l01-field textarea:focus {
+  border-bottom-color: var(--m-accent);
+  box-shadow: 0 1px 0 0 var(--m-accent);
+}
+.l01 .l01-field input:user-invalid,
+.l01 .l01-field[data-error] input,
+.l01 .l01-field[data-error] select,
+.l01 .l01-field[data-error] textarea {
+  border-bottom-color: var(--bad);
+}
+.l01 .l01-field select {
+  cursor: pointer;
+}
+.l01 .l01-field select option {
+  color: #221715;
+}
+.l01 .l01-err {
+  display: block;
+  margin-top: 0.4rem;
+  font-family: var(--f01-mono), ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--bad);
+}
+.l01 .l01-field > span {
+  position: absolute;
+  left: 0;
+  top: 0.2rem;
+  font-family: var(--f01-mono), ui-monospace, monospace;
+  font-size: 11.5px;
+  color: var(--steel);
+}
+
+/* The machine spec plate: light brushed steel, engraved letters, four screws. */
+.l01 .l01-plate {
+  position: relative;
+  border-radius: 14px;
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.22) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.025) 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, var(--l01-plate-a) 0%, var(--l01-plate-b) 55%, var(--l01-plate-c) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    inset 0 -1px 0 rgb(0 0 0 / 0.08),
+    0 1px 0 rgb(255 255 255 / 0.6),
+    0 18px 40px -24px color-mix(in srgb, var(--l01-ink) 40%, transparent);
+  border: 1px solid var(--hair);
+}
+.l01 .l01-engraved {
+  color: color-mix(in srgb, var(--l01-ink) 86%, var(--l01-plate-b));
+  text-shadow:
+    0 1px 0 rgb(255 255 255 / 0.85),
+    0 -1px 0 rgb(0 0 0 / 0.18);
+}
+.l01 .l01-screw {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #f7f3ef, var(--l01-screw) 60%, color-mix(in srgb, var(--l01-screw) 80%, #000));
+  box-shadow:
+    inset 0 -1px 1px rgb(0 0 0 / 0.25),
+    0 1px 0 rgb(255 255 255 / 0.8);
+}
+.l01 .l01-screw::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 6px;
+  height: 2px;
+  background: color-mix(in srgb, var(--l01-ink) 50%, transparent);
+  transform: rotate(var(--r, 30deg));
+  border-radius: 2px;
+}
+
+/* Rubber stamp. Inked straight onto the sheet (no blend), so it reads the same over paper and photographs;
+   a stamp that sits on a photograph is given a paper patch (.l01-stamp-patch). */
+.l01 .l01-stamp {
+  color: var(--m-accent);
+  border: 2px solid currentColor;
+  -webkit-mask-image: radial-gradient(circle at 30% 40%, #000 0 60%, rgb(0 0 0 / 0.75) 61%, #000 75%);
+  mask-image: radial-gradient(circle at 30% 40%, #000 0 60%, rgb(0 0 0 / 0.75) 61%, #000 75%);
+}
+
+/* Blueprint fallback for the lathe while WebGL loads. */
+.l01 .l01-draw path,
+.l01 .l01-draw line,
+.l01 .l01-draw circle {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: l01-draw 1.6s var(--ease) forwards;
+}
+.l01 .l01-draw .l01-late {
+  animation-delay: 0.5s;
+}
+@keyframes l01-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.l01 .l01-cue {
+  animation: l01-cue 2.2s var(--ease) infinite;
+  transform-origin: top;
+}
+@keyframes l01-cue {
+  0% {
+    transform: scaleY(0);
+    opacity: 1;
+  }
+  60% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 0;
+  }
+}
+
+.l01 .l01-noscroll {
+  scrollbar-width: none;
+}
+.l01 .l01-noscroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* The spec sheet of the wood in use stands forward (keyed on <html data-wood>, so no flash). */
+.l01 .l01-woodsheet {
+  border-color: var(--hair-2);
+  transition:
+    border-color 0.5s var(--ease),
+    box-shadow 0.5s var(--ease);
+}
+html:not([data-wood="white"]) .l01 .l01-woodsheet[data-for="red"],
+html[data-wood="white"] .l01 .l01-woodsheet[data-for="white"] {
+  border-color: var(--ink);
+  box-shadow: 0 30px 60px -40px color-mix(in srgb, var(--l01-ink) 55%, transparent);
+}
+
+/* Wood switch, drawn from <html data-wood> so it is right before hydration. */
+.l01 .l01-knob {
+  transform: translateX(0);
+  transition: transform 0.5s var(--ease);
+}
+html[data-wood="white"] .l01 .l01-knob {
+  transform: translateX(18px);
+}
+.l01 .l01-on-red {
+  color: var(--ink);
+}
+.l01 .l01-on-white {
+  color: var(--steel);
+}
+html[data-wood="white"] .l01 .l01-on-red {
+  color: var(--steel);
+}
+html[data-wood="white"] .l01 .l01-on-white {
+  color: var(--ink);
+}
+
+/* Show-only helpers for places where W cannot go (SVG text). */
+html[data-wood="white"] .l01 .l01-r,
+html:not([data-wood="white"]) .l01 .l01-w {
+  display: none;
+}
+
+/* Mono chips: filters, bands, options. Pressed reads as ink. */
+.l01 .l01-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--hair-2);
+  /* An index tab, not a pill. */
+  border-radius: 2px;
+  font-family: var(--f01-mono), ui-monospace, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--ink);
+  transition:
+    background-color 0.25s var(--ease),
+    border-color 0.25s var(--ease),
+    color 0.25s var(--ease),
+    transform 0.3s var(--ease);
+}
+.l01 .l01-chip:hover {
+  border-color: var(--ink);
+}
+.l01 .l01-chip:active {
+  transform: scale(0.97);
+}
+.l01 .l01-chip[aria-pressed="true"],
+.l01 .l01-chip[aria-checked="true"],
+.l01 .l01-chip[aria-current="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.l01 .l01-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Small round icon buttons (wishlist, steppers). */
+.l01 .l01-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: var(--ink);
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    transform 0.3s var(--ease);
+}
+.l01 .l01-icon:hover {
+  background: var(--wash-2);
+}
+.l01 .l01-icon:active {
+  transform: scale(0.92);
+  background: var(--wash-3);
+}
+.l01 .l01-icon:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+.l01 .l01-icon[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+/* Corner marks on a drawing frame. */
+.l01 .l01-corners {
+  position: relative;
+}
+.l01 .l01-corners::before,
+.l01 .l01-corners::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  border-color: var(--ink);
+  border-style: solid;
+  opacity: 0.55;
+  transition: opacity 0.3s var(--ease);
+}
+.l01 .l01-corners::before {
+  left: 6px;
+  top: 6px;
+  border-width: 1px 0 0 1px;
+}
+.l01 .l01-corners::after {
+  right: 6px;
+  bottom: 6px;
+  border-width: 0 1px 1px 0;
+}
+.l01 .l01-corners:hover::before,
+.l01 .l01-corners:hover::after {
+  opacity: 1;
+}
+
+/* The live station on a job card. */
+.l01 .l01-live {
+  animation: l01-live 2s var(--ease) infinite;
+}
+@keyframes l01-live {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--l01-accent) 45%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+/* Oil rising in the Reserve tray. */
+.l01 .l01-fill {
+  transform-origin: bottom;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .l01,
+  .l01 *,
+  .l01 *::before,
+  .l01 *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

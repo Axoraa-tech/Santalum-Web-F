@@ -1,26 +1,190 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* ============================================================
+   Santalum palette — from the client "Brand Colours" PDFs.
+   Used by the coming-soon pages; never pure white or black.
+   ============================================================ */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-night: #1c1410;
+  --color-charcoal: #1f2123;
+  --color-amber: #8b5e3c;
+  --color-dust: #c4975a;
+  --color-linen: #f5f0e8;
+  --color-pale: #e8e0d0;
+  --color-sand: #c8b89a;
+  --color-wood: #8b5a2b;
+  --color-walnut: #5c4331;
+  --color-brass: #b08d57;
+  --color-forest: #374038;
+  --color-stone: #a7a29a;
+  --color-rakta: #6e2a1f;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-serif: var(--font-cormorant);
+  --font-sans: var(--font-alegreya);
+  --font-deva: var(--font-tiro);
+
+  /* ---- Maison website ---- */
+  --color-paper: #f6f4f0;
+  --color-paper-2: #ece8e1;
+  --color-paper-3: #e1dcd3;
+  --color-ink: #17130f;
+  --color-ink-2: #5d544b;
+  --color-ink-3: #968c81;
+  --color-hair: rgb(23 19 15 / 0.09);
+  --color-accent: var(--m-accent);
+  --color-accent-soft: var(--m-accent-soft);
+
+  --font-display: var(--font-fraunces);
+  --font-ui: var(--font-instrument);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-night);
+  color: var(--color-linen);
+  font-family: var(--font-alegreya), "Gill Sans", Optima, sans-serif;
+}
+
+::selection {
+  background: var(--color-dust);
+  color: var(--color-night);
+}
+
+/* ============================================================
+   Maison: the background stays paper-white in both woods.
+   Only the accent and the wood itself change, and they ease.
+   ============================================================ */
+@property --m-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #9b3520;
+}
+@property --m-accent-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #efdcd3;
+}
+:root {
+  --m-accent: #9b3520; /* red sandalwood */
+  --m-accent-soft: #efdcd3;
+  transition:
+    --m-accent 0.9s var(--ease-out-soft),
+    --m-accent-soft 0.9s var(--ease-out-soft);
+}
+html[data-wood="white"] {
+  --m-accent: #a57a38; /* white sandalwood */
+  --m-accent-soft: #f0e4cd;
+}
+
+.maison {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "ss01", "cv11";
+}
+.maison ::selection {
+  background: var(--m-accent);
+  color: var(--color-paper);
+}
+.font-display {
+  font-variation-settings: "SOFT" 100, "WONK" 0;
+}
+
+/* Content that exists in both woods is rendered twice; only the current wood shows. */
+.w-red,
+.w-white {
+  display: contents;
+}
+.w-white {
+  display: none;
+}
+html[data-wood="white"] .w-red {
+  display: none;
+}
+html[data-wood="white"] .w-white {
+  display: contents;
+}
+
+/* Wood switch: a soft cross-dissolve of the whole page (see src/lib/wood.ts). */
+html.wood-vt::view-transition-old(root),
+html.wood-vt::view-transition-new(root) {
+  animation-duration: 0.65s;
+  animation-timing-function: var(--ease-out-soft);
+}
+
+/* Small wood-ring swatches (toggle knob, logo mark). */
+.ring-red {
+  background:
+    radial-gradient(circle at 46% 44%, #4a1209 0 3%, transparent 4%),
+    repeating-radial-gradient(circle at 46% 44%, #8a2a17 0 2px, #b2482b 2px 4.5px, #9a3520 4.5px 6px, #c0583a 6px 9px);
+}
+.ring-white {
+  background:
+    radial-gradient(circle at 46% 44%, #8a6534 0 3%, transparent 4%),
+    repeating-radial-gradient(circle at 46% 44%, #c49d63 0 1.5px, #e6cd9f 1.5px 4.5px, #d4b47f 4.5px 6px, #efdcb6 6px 9px);
+}
+
+/* Lenis smooth scroll */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+.lenis [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+/* Range inputs used in the grain studio */
+.grain-range {
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+.grain-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--m-accent) var(--fill, 50%), var(--color-paper-3) var(--fill, 50%));
+}
+.grain-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--m-accent) var(--fill, 50%), var(--color-paper-3) var(--fill, 50%));
+}
+.grain-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 999px;
+  background: var(--color-paper);
+  border: 1px solid rgb(23 19 15 / 0.14);
+  box-shadow: 0 2px 8px rgb(23 19 15 / 0.18);
+  transition: transform 0.2s var(--ease-out-soft);
+}
+.grain-range:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+.grain-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--color-paper);
+  border: 1px solid rgb(23 19 15 / 0.14);
+  box-shadow: 0 2px 8px rgb(23 19 15 / 0.18);
+}
+.grain-range:focus-visible {
+  outline: 2px solid var(--m-accent);
+  outline-offset: 4px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.wood-vt::view-transition-old(root),
+  html.wood-vt::view-transition-new(root) {
+    animation: none;
+  }
 }
